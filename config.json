@@ -1,0 +1,13 @@
+{
+  "notional_threshold_twd": 1000000,
+  "split_window_sec": 10,
+  "split_min_prints": 3,
+  "split_total_twd": 1500000,
+  "alert_cooldown_sec": 30,
+  "hold_minutes": 15,
+  "commission_rate": 0.001425,
+  "commission_discount": 0.6,
+  "sell_tax_rate": 0.003,
+  "slippage_bps": 5,
+  "price_limit_pct": 0.1
+}

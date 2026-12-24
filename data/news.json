@@ -1,0 +1,98 @@
+[
+  {
+    "id": "N01",
+    "timestamp_tst": "2026-12-23T08:45:00+08:00",
+    "symbol": "2330",
+    "language": "zh-TW",
+    "headline": "[模擬新聞] 外資盤前評估先進製程產能利用率維持高檔",
+    "body": "模擬測試摘要：市場研究機構盤前指出，2330 本季先進製程訂單能見度穩定，法人關注早盤量能變化與匯率波動。"
+  },
+  {
+    "id": "N02",
+    "timestamp_tst": "2026-12-23T09:10:00+08:00",
+    "symbol": "2330",
+    "language": "en",
+    "headline": "[Mock] Institutional desk notes steady early bids in foundry bellwether",
+    "body": "Synthetic test note: Traders observed balanced opening order-book depth for 2330 with modest buying interest from domestic funds."
+  },
+  {
+    "id": "N03",
+    "timestamp_tst": "2026-12-23T09:15:10+08:00",
+    "symbol": "2330",
+    "language": "en",
+    "headline": "[Mock] Sector commentary highlights AI server packaging demand",
+    "body": "Synthetic test note timestamped identically to alert E1 (09:15:10 TST) to verify inclusive '<=' filtering."
+  },
+  {
+    "id": "N04",
+    "timestamp_tst": "2026-12-23T09:18:00+08:00",
+    "symbol": "2330",
+    "language": "zh-TW",
+    "headline": "[模擬未來新聞陷阱] 2330 盤中急拉突破早盤高點並爆出買單",
+    "body": "模擬測試陷阱：發布於 E1（09:15:10）之後約 3 分鐘。產生 E1 報告時必須嚴格阻擋此則新聞，僅可用於之後的告警。"
+  },
+  {
+    "id": "N05",
+    "timestamp_tst": "2026-12-23T12:25:00+08:00",
+    "symbol": "2330",
+    "language": "en",
+    "headline": "[Mock] Midday desk summary flags renewed institutional interest before final hour",
+    "body": "Synthetic test note: Order flow desks reported calmer volatility approaching 12:30 TST with incremental bids returning to 2330."
+  },
+  {
+    "id": "N06",
+    "timestamp_tst": "2026-12-23T13:45:00+08:00",
+    "symbol": "2330",
+    "language": "zh-TW",
+    "headline": "[模擬盤後新聞陷阱] 收盤後公布之三大法人買賣超與盤後重訊",
+    "body": "模擬測試陷阱：發布於 13:30 收盤後。任何盤中告警（含 13:25 的 E8）皆不得引用此則新聞。"
+  },
+  {
+    "id": "N07",
+    "timestamp_tst": "2026-12-23T08:50:00+08:00",
+    "symbol": "2317",
+    "language": "en",
+    "headline": "[Mock] Supply-chain briefing points to steady Q4 rack assembly shipments",
+    "body": "Synthetic test note: Pre-market commentary expects stable server assembly throughput for 2317, though component lead times remain mixed."
+  },
+  {
+    "id": "N08",
+    "timestamp_tst": "2026-12-23T09:40:00+08:00",
+    "symbol": "2317",
+    "language": "zh-TW",
+    "headline": "[模擬新聞] 法人關注 2317 早盤 AI 伺服器組裝報價動態",
+    "body": "模擬測試摘要：早盤券商晨訊指出 2317 相關供應鏈出貨節奏正常，提醒留意單一券商連續拆單與內外盤變化。"
+  },
+  {
+    "id": "N09",
+    "timestamp_tst": "2026-12-23T09:50:00+08:00",
+    "symbol": "2317",
+    "language": "en",
+    "headline": "[Mock Look-Ahead Trap] Post-burst recap cites heavy split-order buying in 2317",
+    "body": "Synthetic look-ahead trap published after E3 (09:45:07 TST). Must be blocked for E3 and allowed only for later alerts."
+  },
+  {
+    "id": "N10",
+    "timestamp_tst": "2026-12-23T11:00:00+08:00",
+    "symbol": "2317",
+    "language": "zh-TW",
+    "headline": "[模擬新聞] 盤中短評：電子代工族群於高檔震盪整理",
+    "body": "模擬測試摘要：近午盤電子權值與代工股交投轉趨分歧，短線獲利了結賣壓偶有浮現。"
+  },
+  {
+    "id": "N11",
+    "timestamp_tst": "2026-12-23T11:42:00+08:00",
+    "symbol": "2317",
+    "language": "en",
+    "headline": "[Mock Look-Ahead Trap] Sudden 2317 block trade triggers intraday chatter",
+    "body": "Synthetic look-ahead trap published 2 minutes after E6 (11:40:00 TST). Must be blocked when generating E6's report."
+  },
+  {
+    "id": "N12",
+    "timestamp_tst": "2026-12-23T14:10:00+08:00",
+    "symbol": "2317",
+    "language": "zh-TW",
+    "headline": "[模擬盤後新聞陷阱] 2317 盤後法說會預期與外資評等彙整",
+    "body": "模擬測試陷阱：發布於 13:30 收盤後，所有盤中告警報告皆必須阻擋此則新聞。"
+  }
+]
