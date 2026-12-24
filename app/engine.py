@@ -2,13 +2,13 @@
 
 import csv
 import logging
-from collections import Counter
+from collections import Counter, defaultdict, deque
 from collections.abc import Iterator
 from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from app.models import Config, Tick
+from app.models import Alert, Config, Tick
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +20,9 @@ SESSION_CLOSE = time(13, 30)
 BUY_AGGRESSIVE = "BUY_AGGRESSIVE"
 SELL_AGGRESSIVE = "SELL_AGGRESSIVE"
 UNKNOWN = "UNKNOWN"
+
+LARGE_PRINT = "LARGE_PRINT"
+SPLIT_ORDER = "SPLIT_ORDER"
 
 
 class DirtyTick(Exception):
@@ -118,6 +121,57 @@ class TickCleaner:
             reasons or "none",
             self.flagged_count,
         )
+
+
+class SignalDetector:
+    """Turns clean ticks into alerts. Expects one tick at a time, in time order."""
+
+    def __init__(self, config: Config):
+        self.config = config
+        self.suppressed_count = 0
+        self._windows = defaultdict(deque)  # (symbol, side) -> recent prints, oldest first
+        self._last_sent = {}  # (symbol, side, rule_type) -> time of the last alert sent
+
+    def process(self, tick: Tick) -> list[Alert]:
+        """Return the alerts this tick raises: none, one, or one per rule."""
+        candidates = [self._large_print(tick), self._split_order(tick)]
+        return [alert for alert in candidates if alert and self._passes_cooldown(alert)]
+
+    def _large_print(self, tick: Tick) -> Alert | None:
+        # The side does not matter here: an UNKNOWN print can also be large.
+        if tick.notional_twd >= self.config.notional_threshold_twd:
+            return Alert(LARGE_PRINT, (tick,))
+        return None
+
+    def _split_order(self, tick: Tick) -> Alert | None:
+        if tick.side == UNKNOWN:
+            return None
+
+        window = self._windows[tick.symbol, tick.side]
+        window.append(tick)
+        # A print exactly split_window_sec old still counts.
+        oldest_allowed = tick.timestamp - timedelta(seconds=self.config.split_window_sec)
+        while window[0].timestamp < oldest_allowed:
+            window.popleft()
+
+        # The window is kept after an alert: repeats are the cooldown's job.
+        alert = Alert(SPLIT_ORDER, tuple(window))
+        enough_prints = len(alert.prints) >= self.config.split_min_prints
+        enough_money = alert.notional_twd >= self.config.split_total_twd
+        return alert if enough_prints and enough_money else None
+
+    def _passes_cooldown(self, alert: Alert) -> bool:
+        key = (alert.symbol, alert.side, alert.rule_type)
+        last_sent = self._last_sent.get(key)
+        cooldown = timedelta(seconds=self.config.alert_cooldown_sec)
+
+        if last_sent is not None and alert.timestamp - last_sent < cooldown:
+            # last_sent stays unchanged, so a blocked alert never extends the wait.
+            self.suppressed_count += 1
+            return False
+
+        self._last_sent[key] = alert.timestamp
+        return True
 
 
 def _text(row: dict, column: str) -> str:

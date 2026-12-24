@@ -54,3 +54,27 @@ class Tick:
     def notional_twd(self) -> Decimal:
         # volume is already in shares (1 lot = 1000 shares), so no lot conversion.
         return self.price * self.volume_shares
+
+
+@dataclass(frozen=True)
+class Alert:
+    """One signal. It happens at the moment of the last print that completed it."""
+
+    rule_type: str
+    prints: tuple[Tick, ...]  # the trades behind the signal, oldest first
+
+    @property
+    def symbol(self) -> str:
+        return self.prints[-1].symbol
+
+    @property
+    def side(self) -> str:
+        return self.prints[-1].side
+
+    @property
+    def timestamp(self) -> datetime:
+        return self.prints[-1].timestamp
+
+    @property
+    def notional_twd(self) -> Decimal:
+        return sum(tick.notional_twd for tick in self.prints)
