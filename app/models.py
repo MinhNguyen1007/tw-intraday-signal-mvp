@@ -78,3 +78,26 @@ class Alert:
     @property
     def notional_twd(self) -> Decimal:
         return sum(tick.notional_twd for tick in self.prints)
+
+    @property
+    def alert_id(self) -> str:
+        """For example 2330-20261223T091510-LARGE-BUY-133.
+
+        The CSV line number at the end keeps it unique. Two alerts raised by the
+        same line differ in the rule.
+        """
+        rule = self.rule_type.split("_")[0]
+        side = self.side.split("_")[0]
+        line = self.prints[-1].line
+        return f"{self.symbol}-{self.timestamp:%Y%m%dT%H%M%S}-{rule}-{side}-{line}"
+
+
+@dataclass
+class Trade:
+    """The simulated trade of one alert. Its fields are filled in as ticks arrive."""
+
+    alert: Alert
+    status: str
+    entry: Tick | None = None  # bought at the ask of this tick
+    exit: Tick | None = None  # sold at the bid of this tick
+    exit_reason: str | None = None

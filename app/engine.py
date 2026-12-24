@@ -4,11 +4,12 @@ import csv
 import logging
 from collections import Counter, defaultdict, deque
 from collections.abc import Iterator
+from dataclasses import asdict
 from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from app.models import Alert, Config, Tick
+from app.models import Alert, Config, Tick, Trade
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +24,17 @@ UNKNOWN = "UNKNOWN"
 
 LARGE_PRINT = "LARGE_PRINT"
 SPLIT_ORDER = "SPLIT_ORDER"
+
+# Status of a simulated trade.
+NOT_SIMULATED = "NOT_SIMULATED"  # not a buy alert
+PENDING_ENTRY = "PENDING_ENTRY"  # waiting for the next tick to buy
+NO_ENTRY = "NO_ENTRY"  # the session ended before that tick came
+OPEN = "OPEN"  # bought, not sold yet
+CLOSED = "CLOSED"
+
+# Why a trade was sold.
+HOLD_ELAPSED = "HOLD_ELAPSED"
+SESSION_END = "SESSION_END"
 
 
 class DirtyTick(Exception):
@@ -172,6 +184,141 @@ class SignalDetector:
 
         self._last_sent[key] = alert.timestamp
         return True
+
+
+class TradeSimulator:
+    """Follows one simulated long trade per buy alert.
+
+    It sees one clean tick at a time, in time order, so it cannot use a future price.
+    """
+
+    def __init__(self, config: Config):
+        self.hold = timedelta(minutes=config.hold_minutes)
+        self._active = []  # trades still waiting to buy or to sell, oldest first
+        self._last_tick = {}  # symbol -> its latest tick before the close
+
+    def add(self, alert: Alert) -> Trade:
+        if alert.side != BUY_AGGRESSIVE:
+            return Trade(alert, NOT_SIMULATED)
+        trade = Trade(alert, PENDING_ENTRY)
+        self._active.append(trade)
+        return trade
+
+    def process(self, tick: Tick) -> list[Trade]:
+        """Return the trades that this tick bought or sold."""
+        # A tick at exactly 13:30:00 is clean, but every exit must be before the close.
+        if tick.timestamp.time() >= SESSION_CLOSE:
+            return []
+
+        self._last_tick[tick.symbol] = tick
+        changed = [
+            trade
+            for trade in self._active
+            if trade.alert.symbol == tick.symbol and self._update(trade, tick)
+        ]
+        self._active = [trade for trade in self._active if trade.status != CLOSED]
+        return changed
+
+    def close_session(self) -> list[Trade]:
+        """No more ticks today: finish every remaining trade and return them."""
+        remaining, self._active = self._active, []
+        for trade in remaining:
+            if trade.status == OPEN:
+                self._sell(trade, self._last_tick[trade.alert.symbol], SESSION_END)
+            else:
+                trade.status = NO_ENTRY
+        return remaining
+
+    def _update(self, trade: Trade, tick: Tick) -> bool:
+        """Buy or sell if it is time to. Return True if the trade changed."""
+        old_status = trade.status
+        # Strictly later: a tick in the same second as the alert is too early.
+        if trade.status == PENDING_ENTRY and tick.timestamp > trade.alert.timestamp:
+            trade.entry = tick
+            trade.status = OPEN
+        # The holding time starts at the entry, not at the alert.
+        if trade.status == OPEN and tick.timestamp >= trade.entry.timestamp + self.hold:
+            self._sell(trade, tick, HOLD_ELAPSED)
+        return trade.status != old_status
+
+    def _sell(self, trade: Trade, tick: Tick, reason: str) -> None:
+        trade.exit = tick
+        trade.exit_reason = reason
+        trade.status = CLOSED
+
+
+def trade_returns(ask: Decimal, bid: Decimal, config: Config) -> tuple[Decimal, Decimal]:
+    """Gross and net return, in percent, of buying at `ask` and selling at `bid`."""
+    commission = config.commission_rate * config.commission_discount
+    slippage = Decimal(config.slippage_bps) / 10000
+
+    # Slippage moves the price first. Commission and tax apply to that worse price.
+    paid = ask * (1 + slippage) * (1 + commission)
+    received = bid * (1 - slippage) * (1 - commission - config.sell_tax_rate)
+
+    return (bid / ask - 1) * 100, (received / paid - 1) * 100
+
+
+def build_payload(trade: Trade, config: Config) -> dict:
+    """Describe one alert using JSON types only. Unknown values are None, never left out."""
+    alert, entry, exit_ = trade.alert, trade.entry, trade.exit
+    gross = net = None
+    if exit_:
+        gross, net = trade_returns(entry.ask1, exit_.bid1, config)
+
+    return {
+        "alert_id": alert.alert_id,
+        "symbol": alert.symbol,
+        "side": alert.side,
+        "rule_type": alert.rule_type,
+        "timestamp_tst": alert.timestamp.isoformat(),
+        "signal": {
+            "price": _json_number(alert.prints[-1].price),
+            "volume_shares": _json_number(sum(tick.volume_shares for tick in alert.prints)),
+            "notional_twd": _json_number(alert.notional_twd),
+            "print_count": len(alert.prints),
+        },
+        "simulation": {
+            "status": trade.status,
+            "entry_time_tst": entry.timestamp.isoformat() if entry else None,
+            "entry_price": _json_number(entry.ask1) if entry else None,
+            "exit_time_tst": exit_.timestamp.isoformat() if exit_ else None,
+            "exit_price": _json_number(exit_.bid1) if exit_ else None,
+            "exit_reason": trade.exit_reason,
+            # The only rounding in the engine, done last.
+            "gross_return_pct": _json_number(round(gross, 4)) if exit_ else None,
+            "net_return_pct": _json_number(round(net, 4)) if exit_ else None,
+        },
+        "params": {name: _json_number(value) for name, value in asdict(config).items()},
+    }
+
+
+class Engine:
+    """The whole of Module 1: raw CSV rows in, alert payloads out."""
+
+    def __init__(self, config: Config):
+        self.config = config
+        self.cleaner = TickCleaner(config)
+        self.detector = SignalDetector(config)
+        self.simulator = TradeSimulator(config)
+
+    def process(self, row: dict, line: int) -> list[dict]:
+        """Return the full payload of every alert that is new or has just changed."""
+        tick = self.cleaner.process(row, line)
+        if tick is None:
+            return []
+        trades = self.simulator.process(tick)
+        trades += [self.simulator.add(alert) for alert in self.detector.process(tick)]
+        return [build_payload(trade, self.config) for trade in trades]
+
+    def close_session(self) -> list[dict]:
+        """Call once after the last row. Return the payloads this changes."""
+        return [build_payload(trade, self.config) for trade in self.simulator.close_session()]
+
+
+def _json_number(value: Decimal | int) -> int | float:
+    """JSON has no Decimal. 1500 stays 1500 and 185.5 stays 185.5."""
+    return int(value) if value == int(value) else float(value)
 
 
 def _text(row: dict, column: str) -> str:

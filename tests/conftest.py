@@ -8,6 +8,7 @@ from decimal import Decimal
 
 import pytest
 
+from app.engine import Engine
 from app.models import Config
 
 
@@ -46,3 +47,25 @@ def make_row():
         return row
 
     return _make_row
+
+
+@pytest.fixture
+def run_engine(config):
+    """Feed (line, row) pairs to a new engine, return the last payload of each alert.
+
+    With close=False the day is only paused: the engine does not know if more
+    ticks will follow.
+    """
+
+    def _run_engine(numbered_rows, close=True, config=config):
+        engine = Engine(config)
+        latest = {}
+        for line, row in numbered_rows:
+            for payload in engine.process(row, line):
+                latest[payload["alert_id"]] = payload
+        if close:
+            for payload in engine.close_session():
+                latest[payload["alert_id"]] = payload
+        return list(latest.values())
+
+    return _run_engine
