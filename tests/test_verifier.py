@@ -599,6 +599,61 @@ def test_v7_text_fields_do_not_need_a_number():
     assert check(claim(text, "side", "rule_type", SHARES, "simulation.exit_reason")) == []
 
 
+@pytest.mark.parametrize(
+    ("text", "fields"),
+    [
+        # The number is the gross return and the field says so too. Only the word is
+        # wrong, so comparing numbers cannot catch it.
+        ("Net return was -0.9434%.", [GROSS]),
+        ("Gross return was -1.5081%.", [NET]),
+        ("NET return was -0.9434%.", [GROSS]),
+        ("**Net** return was -0.9434%.", [GROSS]),
+        ("Net -0.9434%, gross -1.5081%.", [GROSS, NET]),
+        ("The return was -0.9434% net and -1.5081% gross.", [GROSS, NET]),
+        # One of the two numbers has no name, or the wrong one.
+        ("Net return was -0.9434%, then -1.5081%.", [GROSS, NET]),
+        ("Gross -0.9434%, gross -1.5081%.", [GROSS, NET]),
+        # Which of the two words belongs to the number? The gate does not guess.
+        ("Net of costs, gross return was -0.9434%.", [GROSS]),
+    ],
+)
+def test_v8_the_word_gross_or_net_must_match_the_declared_field(text, fields):
+    assert check(claim(text, *fields)) == ["WRONG_LABEL"]
+
+
+@pytest.mark.parametrize(
+    ("text", "fields"),
+    [
+        ("Gross -0.9434%, net -1.5081%.", [GROSS, NET]),
+        ("Net -1.5081%, gross -0.9434%.", [NET, GROSS]),
+        ("The gross/net returns were -0.9434% / -1.5081%.", [GROSS, NET]),
+        ("Sold at 1050 for a net return of -1.5081%.", [EXIT_PRICE, NET]),
+        # Longer words that only contain "net" or "gross".
+        ("Internet and network shares fell; net return was -1.5081%.", [NET]),
+        # No such word at all: nothing in the sentence contradicts the field.
+        ("The return was -1.5081%.", [NET]),
+    ],
+)
+def test_v9_matching_words_pass(text, fields):
+    assert check(claim(text, *fields)) == []
+
+
+def test_v9_the_words_are_free_when_neither_return_is_declared():
+    # "Net buying" is an ordinary phrase in market news.
+    assert check(claim("Funds reported net buying and gross inflows.", cite=["N03"])) == []
+    assert check(claim("Net buying lifted the last price to 1055.", PRICE)) == []
+
+
+def test_v8_the_reason_tells_the_writer_what_to_change():
+    claims = [claim("Net return was -0.9434%.", GROSS)]
+
+    (problem,) = verify_report(claims, markdown_of(claims), ALERT, NEWS)
+
+    assert problem.claim == 1
+    assert '"net"' in problem.message
+    assert GROSS in problem.message
+
+
 # --- W. Citations ---------------------------------------------------------
 
 

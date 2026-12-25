@@ -79,6 +79,12 @@ FRACTIONS = {
     "params.price_limit_pct",
 }
 
+# The two fields that are easy to mix up, and the word that must stand in the text.
+RETURN_LABELS = {
+    "simulation.gross_return_pct": "gross",
+    "simulation.net_return_pct": "net",
+}
+
 TAIPEI_ZONES = {"TST", "UTC+8", "UTC+08:00", "GMT+8", "GMT+08:00", "+08:00"}
 
 # "second" is missing on purpose: it is a unit of time.
@@ -97,6 +103,8 @@ WORD_START = r"(?<![a-z0-9])"
 WORD_END = r"(?![a-z0-9])"
 ID_END = r"(?![a-z0-9]|-[a-z0-9])"  # N03 is not a part of N03-A
 UNIT_END = r"(?:(?<![a-z])|(?![a-z]))"  # "%" may touch the next word, "min" may not
+
+RETURN_LABEL = re.compile(rf"{WORD_START}(?:gross|net){WORD_END}", re.IGNORECASE)
 
 DATE = r"\d{4}-\d\d-\d\d"
 CLOCK = r"\d{1,2}:\d\d(?::\d\d)?(?:\.\d+)?"
@@ -215,6 +223,7 @@ class _Checker:
         if not text.strip():
             yield "EMPTY_CLAIM", "The claim has no text."
         yield from self.check_text(text, fields)
+        yield from self.check_labels(text, fields)
 
         if not citations:
             yield "NO_CITATION", f'"{text}" cites no source.'
@@ -280,6 +289,22 @@ class _Checker:
                 )
             elif not _matches(value, field, self.facts[field]):
                 yield "WRONG_VALUE", f'"{value[0]}" does not match {field} = {self.facts[field]}.'
+
+    def check_labels(self, text: str, fields: list[str]) -> Found:
+        """Catch "net return was -0.9434%" when -0.9434 is declared as the gross return.
+
+        The number and its field agree there, so only the word gives the mistake away.
+        """
+        returns = [field for field in fields if field in RETURN_LABELS]
+        expected = [RETURN_LABELS[field] for field in returns]
+        found = [word.lower() for word in RETURN_LABEL.findall(normalize(text))]
+        # Without a declared return, "net buying" is just market language.
+        if returns and found and found != expected:
+            yield (
+                "WRONG_LABEL",
+                f'The text says "{", ".join(found)}" but declares {", ".join(returns)}. Write '
+                '"gross" or "net" once for each declared return, in the same order.',
+            )
 
     def check_source(self, source: str) -> Found:
         if source == self.alert["alert_id"]:
