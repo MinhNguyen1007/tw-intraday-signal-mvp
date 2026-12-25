@@ -1,0 +1,766 @@
+"""Tests for app/llm.py and app/try_llm.py: Gemini and Ollama, chosen in .env (R19, R38).
+
+No test needs the internet, a key or Ollama. Two small HTTP servers on this machine
+pretend to be Gemini and Ollama, and the real client libraries talk to them. So a test
+can count the requests that really left the program, also those of a hidden retry.
+
+cfg: what .env decides.          call: one request per answer, and every way to fail.
+json: how the answer is read.    key: the API key stays secret.
+env: reading the .env file.      cli: the command that tries it out.
+"""
+
+import asyncio
+import io
+import json
+import logging
+import os
+import socket
+import ssl
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+from dotenv import dotenv_values
+from test_report import (
+    ALERT,
+    ALERT_ID,
+    BAD,
+    GOOD,
+    NEWS,
+    assert_passes_the_gate,
+    careful_writer,
+    outcome,
+)
+
+from app import try_llm
+from app.llm import InvalidSettings, connect_llm, read_env
+from app.report import LLM, write_report
+
+ROOT = Path(__file__).resolve().parent.parent
+KEY = "test-key-SECRET-123"
+BOTH = ["gemini", "ollama"]
+
+
+# --- The two pretended services -------------------------------------------
+
+
+class Status:
+    """An HTTP error. The body repeats the key, as a careless server might."""
+
+    def __init__(self, code):
+        self.code = code
+
+
+HANG = "accept the request and never answer"
+DRIP = "send a little all the time and never finish"
+DROP = "close the connection without an answer"
+HTML = "answer with a web page"
+REDIRECT = "send the client to another address"
+
+
+class FakeServer:
+    """Speaks like Gemini or Ollama and keeps every request.
+
+    A reply is the text the model writes, a function that makes it from the prompt, or
+    one of the troubles above. Requests after the last reply are counted too.
+    """
+
+    def __init__(self, provider):
+        self.provider = provider
+        self.replies = []
+        self.requests = []
+        self.released = threading.Event()
+        fake = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                fake.requests.append({"path": self.path, "headers": self.headers, "body": body})
+                number = len(fake.requests)
+                fake.answer(self, fake.replies[number - 1] if number <= len(fake.replies) else "")
+
+            def log_message(self, *args):
+                pass
+
+        self.http = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.http.server_port}"
+        threading.Thread(target=self.http.serve_forever, args=(0.01,), daemon=True).start()
+
+    def close(self):
+        self.released.set()
+        self.http.shutdown()
+        self.http.server_close()
+
+    def prompt(self, number=0):
+        body = self.requests[number]["body"]
+        if self.provider == "gemini":
+            return body["contents"][0]["parts"][0]["text"]
+        return body["messages"][0]["content"]
+
+    def message(self, text):
+        """The bytes of a complete, successful answer."""
+        if self.provider == "gemini":
+            content = {"role": "model", "parts": [{"text": text}]}
+            answer = {"candidates": [{"content": content, "finishReason": "STOP", "index": 0}]}
+            return json.dumps(answer).encode()
+        # Ollama sends one JSON object per line. The text comes in two pieces here.
+        half = len(text) // 2
+        lines = [
+            {"message": {"role": "assistant", "content": text[:half]}, "done": False},
+            {"message": {"role": "assistant", "content": text[half:]}, "done": False},
+            {"message": {"role": "assistant", "content": ""}, "done": True, "done_reason": "stop"},
+        ]
+        head = {"model": "m", "created_at": "2026-12-23T01:15:10Z"}
+        return "".join(json.dumps({**head, **line}) + "\n" for line in lines).encode()
+
+    def answer(self, handler, reply):
+        if reply is DROP:
+            handler.connection.shutdown(socket.SHUT_RDWR)
+            return
+        if reply is HANG:
+            self.released.wait(30)
+            return
+        if reply is REDIRECT:
+            handler.send_response(307)
+            handler.send_header("Location", self.url + "/elsewhere")
+            handler.send_header("Content-Length", "0")
+            handler.end_headers()
+            return
+        if reply is DRIP:
+            handler.send_response(200)
+            handler.end_headers()
+            first_line = self.message("  ").split(b"\n")[0] + b"\n"
+            piece = b" " if self.provider == "gemini" else first_line
+            try:
+                while not self.released.wait(0.02):
+                    handler.wfile.write(piece)
+            except OSError:
+                pass  # the client has hung up, as it should
+            return
+
+        code = reply.code if isinstance(reply, Status) else 200
+        if isinstance(reply, Status):
+            key = handler.headers.get("x-goog-api-key", KEY)
+            text = f"the key {key} is not good"
+            error = {"code": code, "message": text, "status": "FAILED"}
+            data = json.dumps({"error": error if self.provider == "gemini" else text}).encode()
+        elif reply is HTML:
+            data = b"<html><body>Welcome to the router</body></html>"
+        else:
+            text = reply(self.prompt(-1)) if callable(reply) else reply
+            data = self.message(text if isinstance(text, str) else json.dumps(text))
+        handler.send_response(code)
+        handler.send_header("Content-Type", "application/json")
+        handler.send_header("Content-Length", str(len(data)))
+        handler.end_headers()
+        handler.wfile.write(data)
+
+
+@pytest.fixture(autouse=True)
+def looked_up(monkeypatch):
+    """Refuse every address but 127.0.0.1, and tell which ones were wanted."""
+    wanted = []
+    real = socket.getaddrinfo
+
+    def only_this_machine(host, port, *args, **kwargs):
+        name = host.decode() if isinstance(host, bytes) else host
+        if name == "127.0.0.1":
+            return real(host, port, *args, **kwargs)
+        wanted.append((name, port))
+        raise socket.gaierror("a test tried to use the network")
+
+    monkeypatch.setattr(socket, "getaddrinfo", only_this_machine)
+    # Every client loads all TLS certificates, which takes longer than the rest of the test.
+    # The pretended services speak plain HTTP and never use them.
+    monkeypatch.setattr(ssl.SSLContext, "load_verify_locations", lambda *args, **kwargs: None)
+    monkeypatch.setenv("LANGSMITH_TRACING", "false")
+    return wanted
+
+
+@pytest.fixture
+def servers(monkeypatch):
+    """Both services run in every test, so a request to the wrong one is noticed."""
+    running = {name: FakeServer(name) for name in BOTH}
+    # Google's own library reads this variable. The app has no setting for it.
+    monkeypatch.setenv("GOOGLE_GEMINI_BASE_URL", running["gemini"].url)
+    yield running
+    for server in running.values():
+        server.close()
+
+
+@pytest.fixture
+def ask(servers):
+    """Write the report of ALERT with a provider that gives the prepared replies."""
+
+    def _ask(provider, *replies, **changes):
+        servers[provider].replies = replies
+        llm = connect_llm(settings(servers, provider, **changes))
+        result = asyncio.run(write_report(ALERT, NEWS, llm))
+
+        (other,) = set(BOTH) - {provider}
+        assert servers[other].requests == []  # nobody ever switches to the other one
+        assert_passes_the_gate(result, ALERT, NEWS)
+        return result
+
+    return _ask
+
+
+def settings(servers, provider, **changes):
+    """A .env in which both providers are filled in completely."""
+    return {
+        "LLM_PROVIDER": provider,
+        "LLM_TIMEOUT_SEC": "10",
+        "GOOGLE_API_KEY": KEY,
+        "GEMINI_MODEL": "gemini-3.8-flash",
+        "OLLAMA_BASE_URL": servers["ollama"].url,
+        "OLLAMA_MODEL": "granite4:3b",
+        **changes,
+    }
+
+
+# --- cfg: what .env decides -----------------------------------------------
+
+
+@pytest.mark.parametrize("blank", ["", "   ", None])
+def test_cfg1_without_a_provider_the_report_is_the_template(servers, blank):
+    # Everything else is filled in. Only LLM_PROVIDER decides.
+    llm = connect_llm(settings(servers, blank))
+    result = asyncio.run(write_report(ALERT, NEWS, llm))
+
+    assert outcome(result) == ("FALLBACK", "NO_PROVIDER", 0)
+    assert result["provider"] is None
+    assert servers["gemini"].requests == servers["ollama"].requests == []
+
+
+def test_cfg1_an_empty_environment_works_too():
+    assert connect_llm({}) is None
+
+
+# The last one: somebody pasted the key into the wrong line.
+@pytest.mark.parametrize("typo", ["gemni", "olama", "openai", "gemini,ollama", KEY])
+def test_cfg2_a_mistyped_provider_is_an_error_at_the_start(servers, typo):
+    with pytest.raises(InvalidSettings) as error:
+        connect_llm(settings(servers, typo))
+
+    message = str(error.value)
+    assert "LLM_PROVIDER" in message
+    assert "gemini" in message and "ollama" in message
+    assert KEY not in message
+
+
+@pytest.mark.parametrize("name", ["Gemini", " OLLAMA "])
+def test_cfg2_capital_letters_and_spaces_are_no_mistake(servers, name):
+    assert connect_llm(settings(servers, name)).provider == name.strip().lower()
+
+
+@pytest.mark.parametrize("blank", ["", "  ", None])
+@pytest.mark.parametrize(
+    ("provider", "missing", "reason"),
+    [
+        ("gemini", ["GOOGLE_API_KEY"], "NO_API_KEY"),
+        ("gemini", ["GEMINI_MODEL"], "NO_MODEL"),
+        ("gemini", ["GOOGLE_API_KEY", "GEMINI_MODEL"], "NO_API_KEY"),  # the first thing to fix
+        ("ollama", ["OLLAMA_MODEL"], "NO_MODEL"),
+    ],
+)
+def test_cfg3_a_missing_key_or_model_gives_the_template(
+    ask, servers, provider, missing, reason, blank
+):
+    result = ask(provider, **dict.fromkeys(missing, blank))
+
+    assert outcome(result) == ("FALLBACK", reason, 0)
+    assert result["provider"] == provider  # the one that was chosen
+    assert servers[provider].requests == []
+
+
+def test_cfg3_a_key_is_only_needed_for_gemini(ask):
+    result = ask("ollama", json.dumps(GOOD), GOOGLE_API_KEY="", GEMINI_MODEL="")
+
+    assert outcome(result) == ("VERIFIED", None, 1)
+
+
+def test_cfg4_the_model_name_comes_from_env(ask, servers):
+    ask("gemini", json.dumps(GOOD), GEMINI_MODEL="gemini-9-tiny")
+    assert servers["gemini"].requests[0]["path"] == "/v1beta/models/gemini-9-tiny:generateContent"
+
+
+def test_cfg4_the_ollama_model_and_address_come_from_env(ask, servers):
+    ask("ollama", json.dumps(GOOD), OLLAMA_MODEL="tiny:1b")
+
+    (request,) = servers["ollama"].requests
+    assert request["path"] == "/api/chat"
+    assert request["body"]["model"] == "tiny:1b"
+
+
+@pytest.mark.parametrize("provider", BOTH)
+@pytest.mark.parametrize(("text", "seconds"), [("90", 90), ("0.5", 0.5), (" 5 ", 5), ("", 60)])
+def test_cfg5_the_time_limit_comes_from_env_and_is_60_seconds_by_default(
+    servers, provider, text, seconds
+):
+    assert connect_llm(settings(servers, provider, LLM_TIMEOUT_SEC=text)).timeout_sec == seconds
+
+
+@pytest.mark.parametrize("text", ["soon", "60s", "0", "-5", "nan", "inf", "1,5", KEY])
+def test_cfg5_a_senseless_time_limit_is_an_error_at_the_start(servers, text):
+    with pytest.raises(InvalidSettings, match="LLM_TIMEOUT_SEC") as error:
+        connect_llm(settings(servers, "ollama", LLM_TIMEOUT_SEC=text))
+
+    assert KEY not in str(error.value)
+    assert error.value.__cause__ is None  # a traceback would show the text again
+
+
+@pytest.mark.parametrize(
+    ("provider", "address"),
+    [("gemini", ("generativelanguage.googleapis.com", 443)), ("ollama", ("localhost", 11434))],
+)
+def test_cfg6_the_addresses_used_when_nothing_is_set(
+    ask, looked_up, monkeypatch, provider, address
+):
+    monkeypatch.delenv("GOOGLE_GEMINI_BASE_URL")
+
+    result = ask(provider, OLLAMA_BASE_URL="")
+
+    assert looked_up == [address]
+    # The test network refuses it. That is also what a computer without internet does.
+    assert outcome(result) == ("FALLBACK", "LLM_ERROR", 1)
+
+
+@pytest.mark.parametrize(
+    "address",
+    ["localhost", "localhost:11434", "ftp://localhost", "http://", "http://[bad", "http://a:b"],
+)
+def test_cfg7_a_senseless_ollama_address_is_an_error_at_the_start(servers, address):
+    # The library would quietly use localhost instead of "http://a:b".
+    with pytest.raises(InvalidSettings, match="OLLAMA_BASE_URL"):
+        connect_llm(settings(servers, "ollama", OLLAMA_BASE_URL=address))
+
+
+def test_cfg7_the_ollama_address_does_not_matter_for_gemini(ask):
+    result = ask("gemini", json.dumps(GOOD), OLLAMA_BASE_URL="nonsense")
+
+    assert outcome(result) == ("VERIFIED", None, 1)
+
+
+@pytest.mark.parametrize("provider", BOTH)
+def test_cfg8_a_failing_provider_is_not_replaced_by_the_other_one(servers, provider):
+    (other,) = set(BOTH) - {provider}
+    servers[provider].replies = [Status(500)]
+    servers[other].replies = [json.dumps(GOOD)]  # it would work, and it must not be asked
+
+    llm = connect_llm(settings(servers, provider))
+    result = asyncio.run(write_report(ALERT, NEWS, llm))
+
+    assert outcome(result) == ("FALLBACK", "LLM_ERROR", 1)
+    assert result["provider"] == provider
+    assert servers[other].requests == []
+
+
+# --- call: one request per answer, and every way to fail ------------------
+
+
+@pytest.mark.parametrize("provider", BOTH)
+def test_call1_a_correct_answer_needs_one_request(ask, servers, provider):
+    result = ask(provider, json.dumps(GOOD))
+
+    assert outcome(result) == ("VERIFIED", None, 1)
+    assert result["provider"] == provider
+    assert result["claims"] == GOOD["claims"]
+    assert len(servers[provider].requests) == 1
+
+
+@pytest.mark.parametrize("provider", BOTH)
+def test_call2_a_wrong_answer_is_rewritten_with_a_second_request(ask, servers, provider):
+    result = ask(provider, json.dumps(BAD), json.dumps(GOOD))
+
+    assert outcome(result) == ("VERIFIED", None, 2)
+    assert len(servers[provider].requests) == 2
+    first, second = servers[provider].prompt(0), servers[provider].prompt(1)
+    assert second.startswith(first)
+    assert "<problems>" in second and "<problems>" not in first
+
+
+@pytest.mark.parametrize("provider", BOTH)
+def test_call2_there_is_never_a_third_request(ask, servers, provider):
+    result = ask(provider, json.dumps(BAD), json.dumps(BAD), json.dumps(GOOD))
+
+    assert outcome(result) == ("FALLBACK", "VERIFICATION_FAILED", 2)
+    assert len(servers[provider].requests) == 2
+
+
+# 400/401/403: a wrong key. 404: Ollama has not pulled the model. 429: out of quota.
+# 408, 429 and 5xx are the ones the Google library would try again on its own.
+@pytest.mark.parametrize("code", [400, 401, 403, 404, 408, 429, 500, 502, 503, 504])
+@pytest.mark.parametrize("provider", BOTH)
+def test_call3_an_http_error_is_not_tried_again(ask, servers, provider, code):
+    result = ask(provider, Status(code), json.dumps(GOOD))
+
+    assert outcome(result) == ("FALLBACK", "LLM_ERROR", 1)
+    assert len(servers[provider].requests) == 1
+
+
+@pytest.mark.parametrize("trouble", [DROP, HTML, REDIRECT])
+@pytest.mark.parametrize("provider", BOTH)
+def test_call3_a_broken_connection_is_not_tried_again(ask, servers, provider, trouble):
+    result = ask(provider, trouble, json.dumps(GOOD))
+
+    assert outcome(result) == ("FALLBACK", "LLM_ERROR", 1)
+    assert len(servers[provider].requests) == 1
+
+
+@pytest.mark.parametrize("provider", BOTH)
+def test_call3_an_error_during_the_rewrite_ends_it_too(ask, servers, provider):
+    result = ask(provider, json.dumps(BAD), Status(503), json.dumps(GOOD))
+
+    assert outcome(result) == ("FALLBACK", "LLM_ERROR", 2)
+    assert len(servers[provider].requests) == 2
+
+
+@pytest.mark.parametrize("provider", BOTH)
+def test_call4_a_service_that_is_switched_off(servers, provider):
+    llm = connect_llm(settings(servers, provider))
+    servers[provider].close()  # nothing listens on this port any more
+
+    result = asyncio.run(write_report(ALERT, NEWS, llm))
+
+    assert outcome(result) == ("FALLBACK", "LLM_ERROR", 1)
+    assert_passes_the_gate(result, ALERT, NEWS)
+
+
+# DRIP: a limit on the silence between two pieces would never end this one.
+@pytest.mark.parametrize("trouble", [HANG, DRIP])
+@pytest.mark.parametrize("before", [(), (json.dumps(BAD),)])
+@pytest.mark.parametrize("provider", BOTH)
+def test_call5_a_slow_service_is_stopped(ask, servers, provider, before, trouble):
+    started = time.perf_counter()
+    result = ask(provider, *before, trouble, json.dumps(GOOD), LLM_TIMEOUT_SEC="0.5")
+    seconds = time.perf_counter() - started
+
+    calls = len(before) + 1
+    assert outcome(result) == ("FALLBACK", "LLM_TIMEOUT", calls)
+    assert len(servers[provider].requests) == calls
+    assert seconds < 10  # the server would wait for 30
+
+
+@pytest.mark.parametrize("provider", BOTH)
+def test_call6_one_connection_serves_many_reports_at_the_same_time(servers, provider):
+    servers[provider].replies = [careful_writer] * 5
+    llm = connect_llm(settings(servers, provider))
+
+    async def five_reports():
+        return await asyncio.gather(*[write_report(ALERT, NEWS, llm) for _ in range(5)])
+
+    results = asyncio.run(five_reports())
+
+    assert [outcome(result) for result in results] == [("VERIFIED", None, 1)] * 5
+    assert len(servers[provider].requests) == 5
+
+
+def test_call7_a_variable_of_the_library_cannot_switch_to_its_beta_api(
+    ask, servers, monkeypatch
+):
+    monkeypatch.setenv("LANGCHAIN_GOOGLE_USE_INTERACTIONS_API", "true")
+
+    assert outcome(ask("gemini", json.dumps(GOOD))) == ("VERIFIED", None, 1)
+    (request,) = servers["gemini"].requests
+    assert request["path"] == "/v1beta/models/gemini-3.8-flash:generateContent"
+
+
+# --- json: how the answer is asked for and read ---------------------------
+
+
+def test_json1_gemini_is_asked_for_the_structure_and_keeps_its_temperature(ask, servers):
+    # Google: "temperature, top_p and top_k are deprecated. Remove these parameters."
+    # The library adds 0.7 on its own for the names it does not know as Gemini 3.
+    for model in ["gemini-3.8-flash", "gemini-flash-latest", "gemini-2.5-flash-lite"]:
+        servers["gemini"].requests.clear()
+        ask("gemini", json.dumps(GOOD), GEMINI_MODEL=model)
+
+        (request,) = servers["gemini"].requests
+        options = request["body"]["generationConfig"]
+        assert options["responseMimeType"] == "application/json"
+        assert_asks_for_claims(options["responseJsonSchema"])
+        assert not {"temperature", "topP", "topK"} & set(options)
+
+
+def test_json1_ollama_is_asked_for_the_structure_and_keeps_its_temperature(ask, servers):
+    ask("ollama", json.dumps(GOOD))
+
+    (request,) = servers["ollama"].requests
+    body = request["body"]
+    assert_asks_for_claims(body["format"])
+    assert body["think"] is False
+    # Without this a small GPU reads 4,096 tokens, and a rewrite prompt can be longer.
+    assert body["options"] == {"num_ctx": 8192}
+
+
+def assert_asks_for_claims(schema):
+    """The structure of an answer, whether or not a library has unfolded the $ref."""
+    assert schema["required"] == ["claims"]
+    claim = schema["properties"]["claims"]["items"]
+    if "$ref" in claim:
+        claim = schema["$defs"][claim["$ref"].split("/")[-1]]
+    assert claim["required"] == ["text", "fields", "citations"]
+    assert claim["properties"]["fields"]["items"]["type"] == "string"
+
+
+@pytest.mark.parametrize("provider", BOTH)
+def test_json2_both_providers_get_the_same_prompt_and_nothing_else(ask, servers, provider):
+    ask(provider, json.dumps(GOOD))
+
+    prompt = servers[provider].prompt()
+    assert prompt.startswith("You write a short internal research note")
+    assert ALERT_ID in prompt
+    assert "Secret" not in json.dumps(servers[provider].requests[0]["body"])  # future news
+    body = servers[provider].requests[0]["body"]
+    assert len(body["contents" if provider == "gemini" else "messages"]) == 1
+
+
+READABLE = {
+    "plain": json.dumps(GOOD),
+    "with line breaks": json.dumps(GOOD, indent=2),
+    "in a code block": f"```json\n{json.dumps(GOOD, indent=2)}\n```",
+    "in a code block without a name": f"```\n{json.dumps(GOOD)}\n```",
+    "with words around it": f"Sure! Here is the note:\n{json.dumps(GOOD)}\nHope this helps {{:-)}}",
+    "with another object": f'For {{"symbol": "2330"}} I wrote:\n{json.dumps(GOOD)}',
+    "with thoughts before it": f"<think>The {{net}} is negative.</think>\n{json.dumps(GOOD)}",
+}
+
+
+@pytest.mark.parametrize("text", READABLE.values(), ids=READABLE)
+@pytest.mark.parametrize("provider", BOTH)
+def test_json3_the_answer_is_found_inside_other_text(ask, servers, provider, text):
+    result = ask(provider, text)
+
+    assert outcome(result) == ("VERIFIED", None, 1)
+    assert result["claims"] == GOOD["claims"]
+
+
+UNREADABLE = {
+    "words only": "I cannot help with that.",
+    "cut off": json.dumps(GOOD)[:-20],
+    "an empty object": "{}",
+    "null": "null",
+    "a list": json.dumps(GOOD["claims"]),
+    # Nobody can tell which one is meant.
+    "two answers": f"{json.dumps(GOOD)}\n{json.dumps(GOOD)}",
+}
+
+
+@pytest.mark.parametrize("text", UNREADABLE.values(), ids=UNREADABLE)
+@pytest.mark.parametrize("provider", BOTH)
+def test_json4_an_unreadable_answer_is_one_wrong_answer(ask, servers, provider, text):
+    assert outcome(ask(provider, text, json.dumps(GOOD))) == ("VERIFIED", None, 2)
+    assert "structure" in servers[provider].prompt(1).split("<problems>")[1]
+
+
+@pytest.mark.parametrize("text", [*UNREADABLE.values(), "", "  \n", "{" * 5000, "[" * 5000])
+@pytest.mark.parametrize("provider", BOTH)
+def test_json5_an_unreadable_answer_never_stops_the_program(ask, servers, provider, text):
+    result = ask(provider, text, text, json.dumps(GOOD))
+
+    assert outcome(result)[:2] == ("FALLBACK", "LLM_ERROR")
+    assert result["attempts"] == len(servers[provider].requests) <= 2
+
+
+@pytest.mark.parametrize("provider", BOTH)
+def test_json6_a_wrong_number_inside_a_code_block_is_still_caught(ask, provider):
+    # Finding the JSON must not become a way around the gate.
+    wrong = f"```json\n{json.dumps(BAD)}\n```"
+
+    assert outcome(ask(provider, wrong, wrong)) == ("FALLBACK", "VERIFICATION_FAILED", 2)
+
+
+# --- key: the API key stays secret ----------------------------------------
+
+
+def test_key1_the_key_travels_in_a_header_and_nowhere_else(ask, servers):
+    ask("gemini", json.dumps(GOOD))
+
+    (request,) = servers["gemini"].requests
+    assert request["headers"]["x-goog-api-key"] == KEY
+    assert KEY not in request["path"]  # addresses end up in logs
+    assert KEY not in json.dumps(request["body"])
+
+
+@pytest.mark.parametrize("reply", [json.dumps(GOOD), json.dumps(BAD), Status(400), Status(429),
+                                   Status(500), DROP, HTML, REDIRECT, HANG])  # fmt: skip
+@pytest.mark.parametrize("provider", BOTH)
+def test_key2_the_key_is_in_no_log_and_no_report(ask, caplog, capfd, provider, reply):
+    # The server repeats the key in its error text. All libraries log everything.
+    with caplog.at_level(logging.DEBUG):
+        result = ask(provider, reply, reply, LLM_TIMEOUT_SEC="0.5" if reply is HANG else "10")
+
+    printed = "".join(capfd.readouterr())
+    assert caplog.records  # the log was really on
+    assert KEY not in caplog.text + printed + json.dumps(result)
+
+
+@pytest.mark.parametrize(
+    ("provider", "code", "name"),
+    [
+        ("gemini", 401, "GoogleAuthenticationError"),
+        ("gemini", 404, "GoogleModelNotFoundError"),
+        ("gemini", 429, "GoogleRateLimitError"),
+        ("ollama", 404, "ResponseError"),
+    ],
+)
+def test_key2_the_log_names_the_kind_of_error(ask, caplog, provider, code, name):
+    # Only the type (B13), but it already tells an empty quota from a wrong key.
+    ask(provider, Status(code))
+
+    assert f"the LLM call failed with {name}" in caplog.text
+
+
+def test_key3_the_connected_llm_does_not_show_the_key(servers):
+    assert KEY not in repr(connect_llm(settings(servers, "gemini")))
+
+
+@pytest.mark.parametrize("key", ["khóa-của-tôi", "two\nlines"])
+def test_key4_a_key_that_cannot_be_sent_is_an_ordinary_error(ask, servers, caplog, key):
+    result = ask("gemini", json.dumps(GOOD), GOOGLE_API_KEY=key)
+
+    assert outcome(result) == ("FALLBACK", "LLM_ERROR", 1)
+    assert servers["gemini"].requests == []
+    assert key not in caplog.text
+
+
+# --- env: reading the .env file -------------------------------------------
+
+
+@pytest.fixture
+def env_file(tmp_path, monkeypatch):
+    for name in ("LLM_PROVIDER", "OLLAMA_MODEL", "GOOGLE_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+
+    def write(content):
+        path = tmp_path / ".env"
+        path.write_bytes(content.encode())
+        return path
+
+    return write
+
+
+def test_env1_the_file_is_read_and_a_real_variable_wins(env_file, monkeypatch):
+    path = env_file("# comment\nLLM_PROVIDER=ollama\nOLLAMA_MODEL=from-file\n")
+    monkeypatch.setenv("OLLAMA_MODEL", "from-system")  # as Docker sets it
+
+    env = read_env(path)
+
+    assert env["LLM_PROVIDER"] == "ollama"
+    assert env["OLLAMA_MODEL"] == "from-system"
+
+
+def test_env2_no_file_is_fine(tmp_path, env_file):
+    assert connect_llm(read_env(tmp_path / "missing")) is None
+
+
+def test_env3_the_invisible_mark_of_windows_editors_is_ignored(env_file):
+    # Some editors put \ufeff at the start. The first setting would silently be lost.
+    assert read_env(env_file("\ufeffLLM_PROVIDER=ollama\r\n"))["LLM_PROVIDER"] == "ollama"
+
+
+def test_env4_a_key_is_taken_literally(env_file):
+    assert read_env(env_file("GOOGLE_API_KEY=a${HOME}b\n"))["GOOGLE_API_KEY"] == "a${HOME}b"
+
+
+def test_env5_the_key_does_not_leak_into_the_system_environment(env_file, monkeypatch):
+    read_env(env_file(f"GOOGLE_API_KEY={KEY}\n"))
+
+    assert KEY not in os.environ.values()
+
+
+def test_env6_the_example_file_is_complete_and_empty():
+    example = ROOT / ".env.example"
+
+    assert dotenv_values(example) == {
+        "LLM_PROVIDER": "",
+        "LLM_TIMEOUT_SEC": "",
+        "GOOGLE_API_KEY": "",
+        "GEMINI_MODEL": "",
+        "OLLAMA_BASE_URL": "",
+        "OLLAMA_MODEL": "",
+    }
+    assert example.read_text(encoding="utf-8").isascii()  # English comments
+    assert connect_llm(dotenv_values(example)) is None
+
+
+def test_env7_git_ignores_every_env_file_but_the_example():
+    # Notepad likes to save ".env.txt", and people keep copies such as ".env.bak".
+    rules = (ROOT / ".gitignore").read_text(encoding="utf-8").split()
+
+    assert ".env*" in rules
+    assert rules.index("!.env.example") > rules.index(".env*")
+
+
+# --- cli: the command that tries it out -----------------------------------
+
+
+def test_cli1_one_alert_is_the_default(servers, capsys):
+    servers["gemini"].replies = [careful_writer]
+
+    try_llm.main([], settings(servers, "gemini"))
+
+    printed = capsys.readouterr().out
+    assert f"{ALERT_ID}  provider=gemini  status=VERIFIED  reason=-  calls=1" in printed
+    assert "Gross return was -0.9434% and net return was -1.5081%." in printed  # the note
+    assert len(servers["gemini"].requests) == 1
+
+
+@pytest.mark.parametrize("provider", BOTH)
+def test_cli2_all_seven_alerts(servers, capsys, provider):
+    servers[provider].replies = [careful_writer] * 7
+
+    try_llm.main(["--all"], settings(servers, provider))
+
+    lines = [line for line in capsys.readouterr().out.splitlines() if "status=" in line]
+    assert len(lines) == 7
+    for line in lines:
+        assert line.endswith(f"provider={provider}  status=VERIFIED  reason=-  calls=1")
+
+
+def test_cli3_the_reason_of_a_fallback_is_shown(servers, capsys):
+    servers["ollama"].replies = [Status(404)]
+    try_llm.main([], settings(servers, "ollama"))
+    try_llm.main([], settings(servers, "gemini", GOOGLE_API_KEY=""))
+    try_llm.main([], {})
+
+    printed = capsys.readouterr().out
+    assert "provider=ollama  status=FALLBACK  reason=LLM_ERROR  calls=1" in printed
+    assert "provider=gemini  status=FALLBACK  reason=NO_API_KEY  calls=0" in printed
+    assert "provider=-  status=FALLBACK  reason=NO_PROVIDER  calls=0" in printed
+
+
+def test_cli4_a_mistyped_provider_ends_with_one_clear_line(capsys):
+    with pytest.raises(SystemExit) as stop:
+        try_llm.main([], {"LLM_PROVIDER": "gemni"})
+
+    assert "LLM_PROVIDER" in str(stop.value)
+    assert capsys.readouterr().out == ""
+
+
+def test_cli5_an_old_windows_console_does_not_stop_the_program(servers, monkeypatch):
+    note = {"claims": [{"text": "Demand 需求 was steady.", "fields": [], "citations": ["N03"]}]}
+    servers["gemini"].replies = [json.dumps(note)]
+    console = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", console)
+
+    try_llm.main([], settings(servers, "gemini"))
+
+    console.flush()
+    assert b"status=VERIFIED" in console.buffer.getvalue()
+
+
+def test_cli6_the_env_file_of_the_project_is_read_by_default(env_file, monkeypatch, capsys):
+    # A temporary file stands in for the real one, which no test may open.
+    monkeypatch.setattr(try_llm, "ENV_FILE", env_file("LLM_PROVIDER=ollama\n"))
+
+    try_llm.main([])
+
+    assert "provider=ollama  status=FALLBACK  reason=NO_MODEL" in capsys.readouterr().out
+
+
+def test_an_llm_is_what_the_workflow_expects(servers):
+    assert isinstance(connect_llm(settings(servers, "gemini")), LLM)

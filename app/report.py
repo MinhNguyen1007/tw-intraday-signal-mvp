@@ -5,7 +5,7 @@
     verify, wrong once         -> draft, for the only rewrite
     verify, wrong twice        -> fallback -> END
     draft, error or timeout    -> fallback -> END
-    news_filter, no LLM chosen -> fallback -> END
+    news_filter, no usable LLM -> fallback -> END
 
 The LLM only writes sentences. Python chooses the news, checks every number, builds
 the Markdown, and writes a fixed template report when the LLM cannot be used.
@@ -57,6 +57,8 @@ FALLBACK = "FALLBACK"
 
 # Why a report is a FALLBACK.
 NO_PROVIDER = "NO_PROVIDER"
+NO_API_KEY = "NO_API_KEY"
+NO_MODEL = "NO_MODEL"
 LLM_TIMEOUT = "LLM_TIMEOUT"
 LLM_ERROR = "LLM_ERROR"  # the call failed, or the last answer had the wrong structure
 VERIFICATION_FAILED = "VERIFICATION_FAILED"
@@ -71,6 +73,14 @@ class LLM:
     # JSON. It must be a real async function: the timeout cannot stop a blocking call.
     write: Callable[[str], Awaitable[object]]
     timeout_sec: float  # for one call
+
+
+@dataclass(frozen=True)
+class Unavailable:
+    """A provider was chosen, but a setting is missing, so it cannot be asked."""
+
+    provider: str
+    reason: str  # NO_API_KEY or NO_MODEL
 
 
 # --- The structures that are accepted -------------------------------------
@@ -144,6 +154,9 @@ class _Answer(_Strict):
     """What the LLM must return. The Markdown is not its job."""
 
     claims: list[_Claim]
+
+
+ANSWER_SCHEMA = _Answer.model_json_schema()  # for providers that can enforce a structure
 
 
 class InvalidAlert(ValueError):
@@ -434,7 +447,9 @@ def draft_failed(state: State, error: NodeError) -> Command:
     )
 
 
-def build_graph(llm: LLM | None) -> CompiledStateGraph:
+def build_graph(llm: LLM | Unavailable | None) -> CompiledStateGraph:
+    usable = isinstance(llm, LLM)
+
     async def draft(state: DraftState) -> dict:
         answer = await llm.write(build_prompt(state))
         attempts = state["attempts"] + 1
@@ -453,6 +468,8 @@ def build_graph(llm: LLM | None) -> CompiledStateGraph:
         reason = state["fallback_reason"]  # set if the call itself failed
         if llm is None:
             reason = NO_PROVIDER
+        elif not usable:
+            reason = llm.reason
         elif reason is None:
             reason = LLM_ERROR if state["claims"] is None else VERIFICATION_FAILED
         codes = sorted({problem.code for problem in state["problems"]})
@@ -466,25 +483,26 @@ def build_graph(llm: LLM | None) -> CompiledStateGraph:
     graph.add_node("input", check_input)
     graph.add_node("news_filter", filter_news)
     graph.add_node(
-        "draft", draft, timeout=llm.timeout_sec if llm else None, error_handler=draft_failed
+        "draft", draft, timeout=llm.timeout_sec if usable else None, error_handler=draft_failed
     )
     graph.add_node("verify", verify)
     graph.add_node("fallback", fallback)
 
     graph.add_edge(START, "input")
     graph.add_edge("input", "news_filter")
-    graph.add_edge("news_filter", "draft" if llm else "fallback")
+    graph.add_edge("news_filter", "draft" if usable else "fallback")
     graph.add_edge("draft", "verify")
     graph.add_conditional_edges("verify", after_verify, ["draft", "fallback", END])
     graph.add_edge("fallback", END)
     return graph.compile()
 
 
-async def write_report(alert: dict, news: list[dict], llm: LLM | None) -> dict:
+async def write_report(alert: dict, news: list[dict], llm: LLM | Unavailable | None) -> dict:
     """Write the report of one alert. This never fails because of the LLM.
 
     `alert` is the JSON of Module 1; anything else raises InvalidAlert. `news` is the
-    whole news file. Without an LLM the report is the template.
+    whole news file. `llm` comes from llm.connect_llm. If it is not an LLM, the report is
+    the template.
     """
     state = await build_graph(llm).ainvoke({"alert": alert, "news": news})
     return {
