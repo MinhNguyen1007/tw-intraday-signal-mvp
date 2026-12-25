@@ -273,7 +273,7 @@ def build_payload(trade: Trade, config: Config) -> dict:
         "rule_type": alert.rule_type,
         "timestamp_tst": alert.timestamp.isoformat(),
         "signal": {
-            "price": _json_number(alert.prints[-1].price),
+            "last_price": _json_number(alert.prints[-1].price),
             "volume_shares": _json_number(sum(tick.volume_shares for tick in alert.prints)),
             "notional_twd": _json_number(alert.notional_twd),
             "print_count": len(alert.prints),

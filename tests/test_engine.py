@@ -1008,7 +1008,7 @@ def test_o1_the_whole_payload(trade, quote, simulate):
         "rule_type": "LARGE_PRINT",
         "timestamp_tst": "2026-12-23T09:15:10+08:00",
         "signal": {
-            "price": 1055,
+            "last_price": 1055,
             "volume_shares": 1500,
             "notional_twd": 1582500,  # 1055 * 1500
             "print_count": 1,
@@ -1048,7 +1048,7 @@ def test_o2_split_order_payload_describes_the_whole_cluster(trade, simulate):
 
     assert payload["alert_id"] == "2330-20261223T100007-SPLIT-BUY-4"
     assert payload["signal"] == {
-        "price": 502,  # the print that completed the cluster
+        "last_price": 502,  # the print that completed the cluster
         "volume_shares": 3000,  # 3 * 1000
         "notional_twd": 1503000,  # 500,000 + 501,000 + 502,000
         "print_count": 3,
