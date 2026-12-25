@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 from dotenv import dotenv_values
 
-from app.report import ANSWER_SCHEMA, LLM, NO_API_KEY, NO_MODEL, Unavailable
+from app.report import LLM, NO_API_KEY, NO_MODEL, Unavailable
 
 GEMINI = "gemini"
 OLLAMA = "ollama"
@@ -64,15 +64,16 @@ def connect_llm(env: Mapping[str, str | None]) -> LLM | Unavailable | None:
     if not model:
         return Unavailable(provider, NO_MODEL)
 
+    # The schema differs from alert to alert, so it goes with each request.
     if provider == GEMINI:
-        chat = _gemini(model, key)
+        chat, schema_option = _gemini(model, key), "response_json_schema"
     else:
-        chat = _ollama(model, _address(setting("OLLAMA_BASE_URL")))
+        chat, schema_option = _ollama(model, _address(setting("OLLAMA_BASE_URL"))), "format"
 
-    async def write(prompt: str) -> object:
-        return read_answer((await chat.ainvoke(prompt)).text)
+    async def write(prompt: str, schema: dict) -> object:
+        return read_answer((await chat.ainvoke(prompt, **{schema_option: schema})).text)
 
-    return LLM(provider, write, timeout_sec)
+    return LLM(provider, write, timeout_sec, takes_schema=True)
 
 
 def _seconds(text: str) -> float:
@@ -117,7 +118,8 @@ def _gemini(model: str, key: str):
         temperature=None,  # otherwise the library sends 0.7 for some models
         client_args={"follow_redirects": False},  # a redirect would be a second request
         use_interactions_api=False,  # still in beta, and a variable could switch it on
-    ).bind(response_mime_type="application/json", response_json_schema=ANSWER_SCHEMA)
+        response_mime_type="application/json",
+    )
 
 
 def _ollama(model: str, url: str):
@@ -126,7 +128,6 @@ def _ollama(model: str, url: str):
     return ChatOllama(
         model=model,
         base_url=url,
-        format=ANSWER_SCHEMA,
         num_ctx=OLLAMA_CONTEXT_TOKENS,
         reasoning=False,  # thinking first would use up the time limit on a small GPU
         client_kwargs={"follow_redirects": False},

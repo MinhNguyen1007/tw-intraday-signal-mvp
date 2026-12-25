@@ -861,3 +861,47 @@ def test_show7_without_the_option_no_draft_is_printed(servers, capsys):
     printed = capsys.readouterr().out
     assert "draft" not in printed
     assert "WRONG_VALUE" not in printed
+
+
+# --- schema: the names and sources of one alert, sent with every request --
+
+
+def sent_schema(server, number=0):
+    body = server.requests[number]["body"]
+    if server.provider == "gemini":
+        return body["generationConfig"]["responseJsonSchema"]
+    return body["format"]
+
+
+@pytest.mark.parametrize("provider", BOTH)
+def test_schema1_the_service_gets_the_schema_of_this_alert(ask, servers, provider):
+    assert outcome(ask(provider, json.dumps(BAD), json.dumps(GOOD))) == ("VERIFIED", None, 2)
+
+    for number in (0, 1):  # the rewrite too
+        schema = sent_schema(servers[provider], number)
+        assert_asks_for_claims(schema)
+        claim = schema["properties"]["claims"]["items"]
+        assert claim["properties"]["citations"]["items"]["enum"] == [ALERT_ID, "N01", "N03"]
+        assert "simulation.net_return_pct" in claim["properties"]["fields"]["items"]["enum"]
+        # Both services follow the order of the properties when they write.
+        assert list(claim["properties"]) == ["citations", "fields", "text"]
+
+
+@pytest.mark.parametrize("provider", BOTH)
+def test_schema2_reports_written_at_the_same_time_keep_their_own_schema(servers, provider):
+    late = {**ALERT, "alert_id": "2330-20261223T093000-LARGE-BUY-999",
+            "timestamp_tst": "2026-12-23T09:30:00+08:00"}  # fmt: skip
+    servers[provider].replies = [careful_writer] * 2
+    llm = connect_llm(settings(servers, provider))
+
+    async def both():
+        await asyncio.gather(write_report(ALERT, NEWS, llm), write_report(late, NEWS, llm))
+
+    asyncio.run(both())
+
+    for number in (0, 1):
+        sources = sent_schema(servers[provider], number)["properties"]["claims"]["items"][
+            "properties"]["citations"]["items"]["enum"]  # fmt: skip
+        is_late = late["alert_id"] in servers[provider].prompt(number)
+        assert sources == ([late["alert_id"], "N01", "N03", "N04"] if is_late
+                           else [ALERT_ID, "N01", "N03"])  # fmt: skip

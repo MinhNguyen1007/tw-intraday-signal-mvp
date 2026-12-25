@@ -917,3 +917,193 @@ def test_day5_two_runs_of_the_template_are_identical_byte_for_byte():
     assert [run.returncode for run in runs] == [0, 0]
     assert first.count(b'"FALLBACK"') > 0
     assert first == second
+
+
+# --- schema: what a provider with structured output lets the LLM write ----
+
+MAX_NUMBERS = 2
+
+
+class SchemaLLM(FakeLLM):
+    """A provider that can hold the LLM to a JSON schema, as Gemini and Ollama do."""
+
+    def __init__(self, *answers):
+        super().__init__(*answers)
+        self.schemas = []
+        self.llm = LLM("fake", self.write_with_schema, timeout_sec=5, takes_schema=True)
+
+    async def write_with_schema(self, prompt, schema):
+        self.schemas.append(schema)
+        return await self.write(prompt)
+
+
+def claim_schema(fake, number=0):
+    return fake.schemas[number]["properties"]["claims"]["items"]
+
+
+def allowed(fake, name, number=0):
+    """The values the schema allows inside "fields" or "citations"."""
+    return claim_schema(fake, number)["properties"][name]["items"]["enum"]
+
+
+def test_schema1_only_the_alert_and_its_past_news_can_be_cited():
+    fake = SchemaLLM(GOOD)
+
+    report(fake)
+
+    # N04 comes after the alert and N07 is about another company.
+    assert allowed(fake, "citations") == [ALERT_ID, "N01", "N03"]
+
+
+def test_schema2_only_fields_with_a_number_or_a_time_can_be_declared():
+    fake = SchemaLLM(GOOD)
+
+    report(fake)
+
+    names = allowed(fake, "fields")
+    # 1 time of the alert, 4 of the signal, 6 of the trade, 11 parameters.
+    assert len(names) == len(set(names)) == 1 + 4 + 6 + 11
+    assert {"timestamp_tst", "simulation.entry_time_tst", NET} <= set(names)
+    # Text such as BUY_AGGRESSIVE has no number, so there is nothing to declare.
+    assert not {"side", "symbol", "alert_id", "simulation.exit_reason"} & set(names)
+
+
+def test_schema3_an_empty_field_cannot_be_declared():
+    sold = alert_with("simulation", **NO_TRADE, status="NOT_SIMULATED")
+    fake = SchemaLLM({"claims": [claim("The alert was not simulated.")]})
+
+    report(fake, alert=sold)
+
+    names = allowed(fake, "fields")
+    assert len(names) == 1 + 4 + 11
+    assert not [name for name in names if name.startswith("simulation.")]
+
+
+def test_schema4_a_claim_has_a_source_and_at_most_two_numbers():
+    fake = SchemaLLM(GOOD)
+
+    report(fake)
+
+    schema = claim_schema(fake)
+    assert schema["properties"]["citations"]["minItems"] == 1
+    assert schema["properties"]["fields"]["maxItems"] == MAX_NUMBERS
+    assert set(schema["required"]) == {"text", "fields", "citations"}
+    assert schema["additionalProperties"] is False
+    # The LLM writes from left to right: first the source and the values, then a sentence
+    # that fits them. The other way round it writes five numbers and forgets to declare one.
+    assert list(schema["properties"]) == ["citations", "fields", "text"]
+
+
+def test_schema5_the_rewrite_gets_the_same_schema():
+    fake = SchemaLLM(BAD, GOOD)
+
+    assert outcome(report(fake)) == ("VERIFIED", None, 2)
+    assert fake.schemas[0] == fake.schemas[1]
+
+
+def test_schema6_two_reports_do_not_share_a_schema():
+    # Each alert has its own sources. One must never see those of another.
+    other = alert_with(alert_id="2330-20261223T090000-LARGE-BUY-9",
+                       timestamp_tst="2026-12-23T09:00:00+08:00")  # fmt: skip
+    first, second, third = SchemaLLM(GOOD), SchemaLLM(BAD, BAD), SchemaLLM(GOOD)
+
+    report(first)
+    report(second, alert=other)
+    report(third)
+
+    assert allowed(second, "citations") == [other["alert_id"], "N01"]
+    assert first.schemas == third.schemas
+
+
+def test_schema7_the_gate_does_not_trust_the_schema():
+    # A provider may ignore the schema. Future news and wrong numbers are still caught.
+    future = {"claims": [claim("Demand was strong.", cite=["N04"])]}
+    empty = {"claims": [claim("The trade was sold at 1050 TWD.", "simulation.exit_price")]}
+    sold = alert_with("simulation", **NO_TRADE, status="NOT_SIMULATED")
+
+    assert outcome(report(SchemaLLM(future, future)))[0] == "FALLBACK"
+    assert outcome(report(SchemaLLM(BAD, BAD)))[0] == "FALLBACK"
+    assert outcome(report(SchemaLLM(empty, empty), alert=sold))[0] == "FALLBACK"
+
+
+def test_schema8_every_sample_alert_allows_exactly_its_own_sources(sample_alerts, sample_news):
+    for alert_id, alert in sample_alerts.items():
+        fake = SchemaLLM(careful_writer)
+
+        report(fake, alert, sample_news)
+
+        assert set(allowed(fake, "citations")) == {alert_id} | ALLOWED_NEWS[alert_id]
+        facts = block(fake.prompts[0], "alert")
+        for name in allowed(fake, "fields"):
+            assert name.endswith("_tst") or isinstance(facts[name], int | float)
+
+
+# --- ask, continued: rules added after watching a real Gemini --------------
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        # "with 3 prints, 186 TWD, 9000 shares, 1671000 TWD" lost count of its fields.
+        "at most two numbers or times",
+        # "N01 was published at 08:45:00", declared as the time of the alert.
+        "Do not write when it was published",
+        # "steady Q4 rack assembly shipments"
+        'not even "Q4"',
+        # "The gross return was gross -0.5277 percent"
+        'never "gross return was gross"',
+        # "The gross return was simulation.gross_return_pct -0.5277"
+        "Never write a name from <alert>",
+        # "The alert occurred at 2026-12-23T09:45:07+08:00." is correct but hard to read.
+        "as HH:MM:SS TST, without the date",
+        # With two numbers per sentence it left out the side, the time and the size.
+        "Cover all of these points",
+        "If there was no trade, say why",
+        # Both sell alerts became "The alert occurred at 10:20:00 TST."
+        "SELL_AGGRESSIVE means an aggressive sell",
+    ],
+)
+def test_ask5_the_prompt_names_the_mistakes_a_real_llm_made(words):
+    fake = FakeLLM(GOOD)
+
+    report(fake)
+
+    assert words in " ".join(fake.prompts[0].split())
+
+
+@pytest.mark.parametrize("rule_type", ["LARGE_PRINT", "SPLIT_ORDER"])
+def test_ask6_the_example_keeps_the_rules_it_explains(rule_type):
+    fake = FakeLLM(GOOD)
+
+    report(fake, alert=alert_with(rule_type=rule_type))
+
+    (example,) = block(fake.prompts[0], "example")["claims"]
+    assert len(example["fields"]) == MAX_NUMBERS  # two, or the order would not be shown
+    assert list(example) == ["citations", "fields", "text"]
+
+
+def test_ask7_python_does_not_write_the_note_for_the_llm(sample_alerts, sample_news):
+    """The example shows one sentence. All the others are the work of the LLM."""
+    for alert in sample_alerts.values():
+        fake = FakeLLM(careful_writer)
+        report(fake, alert, sample_news)
+
+        (prompt,) = fake.prompts
+        assert len(block(prompt, "example")["claims"]) == 1
+        # Outside the data nothing is said about the trade, not even one of its numbers.
+        rules = prompt.split("\n<alert>\n")[0].replace(",", "")
+        for value in alert["simulation"].values():
+            if isinstance(value, int | float):
+                # The whole number: 1080 is not a part of 1080000.
+                assert not re.search(rf"(?<!\d){re.escape(str(value))}(?!\d)", rules)
+            elif value and ":" in value:
+                assert value[11:19] not in rules
+
+
+def test_ask8_the_old_answer_is_shown_in_the_order_it_must_be_written():
+    fake = FakeLLM(BAD, GOOD)
+
+    report(fake)
+
+    (old,) = block(fake.prompts[1], "previous_answer")["claims"]
+    assert list(old) == ["citations", "fields", "text"]
