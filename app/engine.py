@@ -49,6 +49,14 @@ def read_rows(path: Path) -> Iterator[tuple[int, dict]]:
             yield reader.line_num, row
 
 
+def row_time(row: dict) -> datetime | None:
+    """When a raw row happened, even if the rest of it is dirty. None if that is unreadable."""
+    try:
+        return _parse_timestamp(_text(row, "timestamp_tst"))
+    except DirtyTick:
+        return None
+
+
 def classify_side(price: Decimal, bid1: Decimal, ask1: Decimal) -> str:
     if price >= ask1:
         return BUY_AGGRESSIVE
