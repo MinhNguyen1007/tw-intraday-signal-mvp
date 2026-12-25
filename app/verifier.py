@@ -215,7 +215,7 @@ class _Checker:
 
     def __init__(self, alert: dict, news: list[dict]):
         self.alert = alert
-        self.facts = _flatten(alert)
+        self.facts = flatten(alert)
         self.news = {item["id"]: item for item in news}
 
     def check_claim(self, claim: dict) -> Found:
@@ -330,12 +330,12 @@ class _Checker:
         return isinstance(self.facts.get(field), str) and not field.endswith("_tst")
 
 
-def _flatten(data: dict, prefix: str = "") -> dict:
+def flatten(data: dict, prefix: str = "") -> dict:
     """{"signal": {"last_price": 1055}} becomes {"signal.last_price": 1055}."""
     facts = {}
     for name, value in data.items():
         if isinstance(value, dict):
-            facts |= _flatten(value, f"{prefix}{name}.")
+            facts |= flatten(value, f"{prefix}{name}.")
         else:
             facts[prefix + name] = value
     return facts
