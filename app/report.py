@@ -75,6 +75,10 @@ class LLM:
     timeout_sec: float  # for one call
 
 
+# Called after each check with the answer of the LLM and what the gate said about it.
+OnDraft = Callable[[object, list[Problem]], None]
+
+
 @dataclass(frozen=True)
 class Unavailable:
     """A provider was chosen, but a setting is missing, so it cannot be asked."""
@@ -356,6 +360,7 @@ class DraftState(TypedDict):
 
 class State(DraftState):
     news: list[dict]  # the whole file, future news included, only for the gate
+    answer: object  # the last answer exactly as it came, only for on_draft
     markdown: str
     fallback_reason: str | None
 
@@ -417,7 +422,8 @@ def filter_news(state: State) -> dict:
 
 def verify(state: State) -> dict:
     if state["claims"] is None:
-        return {}  # there is nothing to check, and the draft node has said why
+        # There is nothing to check, and the draft node has said why.
+        return {"problems": state["problems"]}
     return {
         "problems": verify_report(
             state["claims"], state["markdown"], state["alert"], state["news"]
@@ -434,9 +440,13 @@ def after_verify(state: State) -> str:
 def draft_failed(state: State, error: NodeError) -> Command:
     """The LLM gave no answer at all. A rewrite cannot repair that, so do not ask again."""
     timed_out = isinstance(error.error, NodeTimeoutError | TimeoutError)
-    # Only the type: the text of an HTTP error may contain the API key.
+    # Only the type and the code: the text of an HTTP error may contain the API key.
+    code = _http_code(error.error)
     logger.warning(
-        "%s: the LLM call failed with %s", state["alert"]["alert_id"], type(error.error).__name__
+        "%s: the LLM call failed with %s%s",
+        state["alert"]["alert_id"],
+        type(error.error).__name__,
+        f" (HTTP {code})" if code else "",
     )
     return Command(
         goto="fallback",
@@ -447,7 +457,24 @@ def draft_failed(state: State, error: NodeError) -> Command:
     )
 
 
-def build_graph(llm: LLM | Unavailable | None) -> CompiledStateGraph:
+def _http_code(error: BaseException | None) -> int | None:
+    """The status of the HTTP answer behind an error, or None if there was no answer.
+
+    Google's library calls it code and Ollama's status_code. LangChain may wrap the error
+    in one of its own that has neither, so the causes are searched too.
+    """
+    while error is not None:
+        for name in ("code", "status_code"):
+            code = getattr(error, name, None)
+            if isinstance(code, int) and 100 <= code <= 599:
+                return code
+        error = error.__cause__
+    return None
+
+
+def build_graph(
+    llm: LLM | Unavailable | None, on_draft: OnDraft | None = None
+) -> CompiledStateGraph:
     usable = isinstance(llm, LLM)
 
     async def draft(state: DraftState) -> dict:
@@ -460,9 +487,20 @@ def build_graph(llm: LLM | Unavailable | None) -> CompiledStateGraph:
                 Problem(None, "WRONG_STRUCTURE", f"Wrong JSON structure at {reason}")
                 for reason in _reasons(error)
             ]
-            return {"attempts": attempts, "claims": None, "problems": problems}
+            return {
+                "attempts": attempts,
+                "answer": answer,
+                "claims": None,
+                "problems": problems,
+            }
         markdown = render_markdown(state["alert"], claims)
-        return {"attempts": attempts, "claims": claims, "markdown": markdown}
+        return {"attempts": attempts, "answer": answer, "claims": claims, "markdown": markdown}
+
+    def check(state: State) -> dict:
+        update = verify(state)
+        if on_draft:
+            on_draft(state["answer"], update["problems"])
+        return update
 
     def fallback(state: State) -> dict:
         reason = state["fallback_reason"]  # set if the call itself failed
@@ -485,7 +523,7 @@ def build_graph(llm: LLM | Unavailable | None) -> CompiledStateGraph:
     graph.add_node(
         "draft", draft, timeout=llm.timeout_sec if usable else None, error_handler=draft_failed
     )
-    graph.add_node("verify", verify)
+    graph.add_node("verify", check)
     graph.add_node("fallback", fallback)
 
     graph.add_edge(START, "input")
@@ -497,14 +535,19 @@ def build_graph(llm: LLM | Unavailable | None) -> CompiledStateGraph:
     return graph.compile()
 
 
-async def write_report(alert: dict, news: list[dict], llm: LLM | Unavailable | None) -> dict:
+async def write_report(
+    alert: dict,
+    news: list[dict],
+    llm: LLM | Unavailable | None,
+    on_draft: OnDraft | None = None,
+) -> dict:
     """Write the report of one alert. This never fails because of the LLM.
 
     `alert` is the JSON of Module 1; anything else raises InvalidAlert. `news` is the
     whole news file. `llm` comes from llm.connect_llm. If it is not an LLM, the report is
-    the template.
+    the template. `on_draft` sees every answer of the LLM, also the rejected ones.
     """
-    state = await build_graph(llm).ainvoke({"alert": alert, "news": news})
+    state = await build_graph(llm, on_draft).ainvoke({"alert": alert, "news": news})
     return {
         "alert_id": alert["alert_id"],
         "verification_status": FALLBACK if state["fallback_reason"] else VERIFIED,

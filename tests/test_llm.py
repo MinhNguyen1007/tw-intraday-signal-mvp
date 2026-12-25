@@ -764,3 +764,100 @@ def test_cli6_the_env_file_of_the_project_is_read_by_default(env_file, monkeypat
 
 def test_an_llm_is_what_the_workflow_expects(servers):
     assert isinstance(connect_llm(settings(servers, "gemini")), LLM)
+
+
+# --- show: every draft and why the gate rejected it -----------------------
+
+
+@pytest.mark.parametrize(
+    ("provider", "code"),
+    [("gemini", 400), ("gemini", 404), ("gemini", 429), ("gemini", 503), ("ollama", 404)],
+)
+def test_show1_the_log_gives_the_http_code_but_not_the_error_text(ask, caplog, provider, code):
+    # 503 means "too busy, try later" and 400 means "the request is wrong". Both may
+    # arrive as the same kind of error, so the kind alone does not tell what to do.
+    ask(provider, Status(code))
+
+    (line,) = [r.message for r in caplog.records if "the LLM call failed" in r.message]
+    assert line.endswith(f" (HTTP {code})")
+    assert "is not good" not in caplog.text  # the text of the error
+
+
+@pytest.mark.parametrize("trouble", [DROP, HANG])
+@pytest.mark.parametrize("provider", BOTH)
+def test_show1_without_an_http_answer_no_code_is_made_up(ask, caplog, provider, trouble):
+    ask(provider, trouble, LLM_TIMEOUT_SEC="0.5")
+
+    (line,) = [r.message for r in caplog.records if "the LLM call failed" in r.message]
+    assert "HTTP" not in line
+
+
+@pytest.mark.parametrize("provider", BOTH)
+def test_show2_every_draft_is_printed_with_its_problems(servers, capsys, provider):
+    servers[provider].replies = [json.dumps(BAD), json.dumps(GOOD)]
+
+    try_llm.main(["--show"], settings(servers, provider))
+
+    printed = capsys.readouterr().out
+    first, second = printed.split("draft 2")
+    assert "draft 1" in first
+    # The rejected sentence, what it declared, and the reason.
+    assert "Net return was -0.9434%." in first
+    assert "simulation.net_return_pct" in first
+    assert "claim 1  WRONG_VALUE" in first
+    assert "simulation.net_return_pct = -1.5081" in first
+    # The accepted one, and that nothing is wrong with it.
+    assert "Demand was described as steady." in second
+    assert "problems: none" in second
+    assert "status=VERIFIED  reason=-  calls=2" in second
+
+
+def test_show3_the_problems_of_the_last_draft_are_printed_too(servers, capsys):
+    # The report that follows is the template, so they are visible nowhere else.
+    servers["gemini"].replies = [json.dumps(BAD), json.dumps(BAD)]
+
+    try_llm.main(["--show"], settings(servers, "gemini"))
+
+    printed = capsys.readouterr().out
+    assert printed.count("claim 1  WRONG_VALUE") == 2
+    assert "status=FALLBACK  reason=VERIFICATION_FAILED  calls=2" in printed
+
+
+def test_show4_an_answer_that_is_not_the_json_is_printed_as_it_came(servers, capsys):
+    servers["gemini"].replies = ["I cannot help with that.", json.dumps(GOOD)]
+
+    try_llm.main(["--show"], settings(servers, "gemini"))
+
+    printed = capsys.readouterr().out
+    assert "I cannot help with that." in printed
+    assert "WRONG_STRUCTURE" in printed
+
+
+def test_show5_it_works_for_all_alerts(servers, capsys):
+    servers["gemini"].replies = [careful_writer] * 7
+
+    try_llm.main(["--all", "--show"], settings(servers, "gemini"))
+
+    printed = capsys.readouterr().out
+    assert printed.count("draft 1") == printed.count("status=VERIFIED") == 7
+    assert "draft 2" not in printed
+
+
+@pytest.mark.parametrize("reply", [json.dumps(GOOD), json.dumps(BAD), "words only", Status(500)])
+@pytest.mark.parametrize("provider", BOTH)
+def test_show6_the_key_is_never_printed(servers, capfd, provider, reply):
+    servers[provider].replies = [reply, reply]
+
+    try_llm.main(["--show"], settings(servers, provider))
+
+    assert KEY not in "".join(capfd.readouterr())
+
+
+def test_show7_without_the_option_no_draft_is_printed(servers, capsys):
+    servers["gemini"].replies = [json.dumps(BAD), json.dumps(GOOD)]
+
+    try_llm.main([], settings(servers, "gemini"))
+
+    printed = capsys.readouterr().out
+    assert "draft" not in printed
+    assert "WRONG_VALUE" not in printed
