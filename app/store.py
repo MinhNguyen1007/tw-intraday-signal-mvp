@@ -1,4 +1,4 @@
-"""SQLite storage: the alerts of the latest replay, and how far that replay got."""
+"""SQLite storage: the latest replay with its alerts and their reports."""
 
 import json
 import sqlite3
@@ -15,6 +15,10 @@ CREATE TABLE IF NOT EXISTS alerts (
     position INTEGER PRIMARY KEY,           -- the order in which the alerts were raised
     alert_id TEXT NOT NULL UNIQUE,
     payload TEXT NOT NULL                   -- JSON, as written by the engine
+);
+CREATE TABLE IF NOT EXISTS reports (        -- only finished ones
+    alert_id TEXT PRIMARY KEY,
+    report TEXT NOT NULL                    -- JSON, as returned by write_report
 );
 """
 
@@ -36,11 +40,12 @@ class Store:
     def save(self, seq: int, state: dict, alerts: Iterable[dict] = (), clear: bool = False) -> None:
         """Write everything or nothing. An alert that is already stored is updated.
 
-        With clear=True the alerts of the previous replay are removed first.
+        With clear=True everything about the previous replay is removed first.
         """
         with self._db:
             if clear:
                 self._db.execute("DELETE FROM alerts")
+                self._db.execute("DELETE FROM reports")
             self._db.executemany(
                 "INSERT INTO alerts (alert_id, payload) VALUES (?, ?)"
                 " ON CONFLICT (alert_id) DO UPDATE SET payload = excluded.payload",
@@ -51,6 +56,15 @@ class Store:
                 (seq, json.dumps(state)),
             )
 
+    def save_report(self, seq: int, report: dict) -> None:
+        """An alert has one report, so a second one is an error. There must be a replay."""
+        with self._db:
+            self._db.execute(
+                "INSERT INTO reports (alert_id, report) VALUES (?, ?)",
+                (report["alert_id"], json.dumps(report)),
+            )
+            self._db.execute("UPDATE replay SET seq = ?", (seq,))
+
     def alert(self, alert_id: str) -> dict | None:
         row = self._db.execute(
             "SELECT payload FROM alerts WHERE alert_id = ?", (alert_id,)
@@ -60,3 +74,8 @@ class Store:
     def alerts(self) -> list[dict]:
         rows = self._db.execute("SELECT payload FROM alerts ORDER BY position")
         return [json.loads(payload) for (payload,) in rows]
+
+    def reports(self) -> dict[str, dict]:
+        """The finished reports by alert_id."""
+        rows = self._db.execute("SELECT alert_id, report FROM reports")
+        return {alert_id: json.loads(report) for alert_id, report in rows}

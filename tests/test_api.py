@@ -1,10 +1,12 @@
 """Tests for the replay service: app/api.py, app/replay.py and app/store.py.
 
+The report queue and the WebSocket have their own file, test_live.py.
+
 Everything is tested from the outside, with HTTP requests, the way the dashboard will
 use it. Three things keep the tests fast and safe:
 - FakeClock: time stands still until a test moves it, so nobody waits 4.5 minutes.
 - Every test has its own folder with its own database. var/app.db is never opened.
-- No network, no LLM and no .env: the service of this step does not use them.
+- No network, no LLM and no .env: every report here is the template, written by Python.
 
 Default day: a copy of data/ticks.csv, which raises 7 alerts (see group F in
 test_data.py for the calculations behind them).
@@ -15,6 +17,7 @@ import contextlib
 import json
 import shutil
 import sqlite3
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -95,6 +98,14 @@ class FakeClock(Clock):
         return False
 
 
+def until(condition, seconds=10):
+    """Wait, in real time, for something that happens in the background of the server."""
+    deadline = time.monotonic() + seconds
+    while not condition():
+        assert time.monotonic() < deadline, "this should have happened by now"
+        time.sleep(0.002)
+
+
 class Server:
     """A running server, and the clock it lives by."""
 
@@ -108,6 +119,11 @@ class Server:
         self.started_at, self.speed = self.clock.time, speed
 
     def play_until(self, session_time):
+        """Let the replay reach this session time, and finish the reports due by then."""
+        self.move_to(session_time)
+        self.settle()
+
+    def move_to(self, session_time):
         """Move the clock to the moment the replay must have reached this session time."""
         hours, minutes, seconds = map(int, session_time.split(":"))
         since_open = timedelta(hours=hours - 9, minutes=minutes, seconds=seconds)
@@ -123,6 +139,11 @@ class Server:
         # 09:00 to 13:30 is 4.5 hours = 16,200 seconds.
         self.wait(16200 / self.speed)
         assert self.replay()["status"] == "FINISHED"
+        self.settle()
+
+    def settle(self):
+        """Reports do not follow the fake clock, so wait until none is left to write."""
+        until(lambda: not {"WAITING_REPORT", "GENERATING"} & set(self.report_statuses()))
 
     def get(self):
         response = self.client.get("/alerts")
@@ -134,6 +155,9 @@ class Server:
 
     def alerts(self):
         return self.get()["alerts"]
+
+    def report_statuses(self):
+        return [alert["report_status"] for alert in self.alerts()]
 
     def alert_ids(self):
         return [alert["alert_id"] for alert in self.alerts()]
@@ -161,9 +185,9 @@ def running(data_dir, db_file, config_file):
     """Start a server: `with running() as server`. Leaving the block shuts it down."""
 
     @contextlib.contextmanager
-    def _running(clock=None, db_file=db_file):
+    def _running(clock=None, db_file=db_file, llm=None):
         clock = clock or FakeClock()
-        settings = Settings(db_file, data_dir, config_file, clock)
+        settings = Settings(db_file, data_dir, config_file, clock, llm)
         app.dependency_overrides[get_settings] = lambda: settings
         try:
             with TestClient(app) as client:
@@ -430,7 +454,9 @@ def test_run2_every_speed_gives_the_result_of_the_engine_alone(server, run_engin
     server.start(speed)
     server.finish()
 
-    assert server.alerts() == run_engine(read_rows(DATA / "ticks.csv"))
+    written = {"report_status": "DONE", "verification_status": "FALLBACK"}
+    engine_alone = run_engine(read_rows(DATA / "ticks.csv"))
+    assert server.alerts() == [alert | written for alert in engine_alone]
 
 
 def test_run3_trades_still_open_are_sold_at_the_end_of_the_session(server):
@@ -747,7 +773,9 @@ def test_stop2_a_server_stopped_in_the_middle_does_not_stay_running(running):
         after = server.get()
         # The replay is over, but everything it had found is kept.
         assert after["replay"] == before["replay"] | {"status": "INTERRUPTED"}
-        assert after["alerts"] == before["alerts"]
+        # Its trade was still open, so nobody can write about the result any more.
+        [alert] = before["alerts"]
+        assert after["alerts"] == [alert | {"report_status": "NO_REPORT"}]
 
         server.start(speed=60)
         server.finish()
@@ -766,7 +794,8 @@ def test_stop3_a_killed_server_does_not_stay_running_either(running, db_file, tm
     with running(db_file=copy) as server:
         after = server.get()
         assert after["replay"]["status"] == "INTERRUPTED"
-        assert after["alerts"] == before["alerts"]
+        [alert] = before["alerts"]
+        assert after["alerts"] == [alert | {"report_status": "NO_REPORT"}]
         # The last save was at the last change of an alert: bought at 09:15:12.
         assert after["replay"]["session_time_tst"] == "2026-12-23T09:15:12+08:00"
 
@@ -793,7 +822,7 @@ def report(server, alert_id):
     return server.client.get(f"/alerts/{alert_id}/report")
 
 
-def test_rep1_waiting_for_the_trade_then_for_the_report(server):
+def test_rep1_waiting_for_the_trade_then_written(server):
     server.start()
 
     for session_time in ("09:15:11", "09:20:00"):  # waiting to buy, then to sell
@@ -807,11 +836,9 @@ def test_rep1_waiting_for_the_trade_then_for_the_report(server):
         }
 
     server.play_until("09:30:22")  # sold
-    assert report(server, FIRST_ALERT).json() == {
-        "alert_id": FIRST_ALERT,
-        "status": "WAITING_REPORT",
-        "report": None,
-    }
+    answer = report(server, FIRST_ALERT).json()
+    assert (answer["alert_id"], answer["status"]) == (FIRST_ALERT, "DONE")
+    assert answer["report"]["alert_id"] == FIRST_ALERT
 
 
 def test_rep2_a_sell_alert_has_no_trade_to_wait_for(server):
@@ -819,7 +846,7 @@ def test_rep2_a_sell_alert_has_no_trade_to_wait_for(server):
     server.play_until("10:20:00")
 
     response = report(server, "2330-20261223T102000-LARGE-SELL-690")
-    assert response.json()["status"] == "WAITING_REPORT"
+    assert response.json()["status"] == "DONE"
 
 
 @pytest.mark.parametrize(

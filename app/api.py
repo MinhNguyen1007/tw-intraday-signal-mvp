@@ -1,24 +1,37 @@
 """Module 3: the HTTP API of the replay service.
 
-    uvicorn app.api:app
+    uvicorn app.api:app --timeout-graceful-shutdown 3
+
+Without that limit, a browser that hangs would keep the server from stopping at Ctrl+C.
 
 Every endpoint is `async def` on purpose. They all run in one thread and take turns with
 the replay, so none of them can see a half-finished change.
 """
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import (
+    Depends,
+    FastAPI,
+    HTTPException,
+    Request,
+    WebSocket,
+    WebSocketDisconnect,
+    status,
+)
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.llm import connect_llm, read_env
 from app.models import load_config
 from app.replay import AlreadyRunning, Clock, Replay
+from app.report import LLM, Unavailable
 from app.store import Store
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -31,14 +44,17 @@ class Settings:
     data_dir: Path
     config_file: Path
     clock: Clock
+    llm: LLM | Unavailable | None = None
 
 
 def get_settings() -> Settings:
+    """A mistyped setting in .env raises InvalidSettings, so the server does not start."""
     return Settings(
         db_file=ROOT / "var" / "app.db",
         data_dir=ROOT / "data",
         config_file=ROOT / "config.json",
         clock=Clock(),
+        llm=connect_llm(read_env(ROOT / ".env")),
     )
 
 
@@ -48,7 +64,8 @@ async def get_replay(
     """Created once when the server starts, and shared by all requests."""
     config = load_config(settings.config_file)
     with closing(Store(settings.db_file)) as store:
-        replay = Replay(store, config, settings.data_dir, settings.clock)
+        replay = Replay(store, config, settings.data_dir, settings.clock, settings.llm)
+        replay.write_missing_reports()
         yield replay
         await replay.stop()
 
@@ -96,3 +113,31 @@ async def read_report(alert_id: str, replay: ReplayDep) -> dict:
     if report is None:
         raise HTTPException(404, "There is no such alert.")
     return report
+
+
+@app.websocket("/ws/alerts")
+async def stream_alerts(websocket: WebSocket, replay: ReplayDep) -> None:
+    """Every change as {"seq", "type", "data"}, see the types in app/replay.py.
+
+    A browser opens this first and then loads GET /alerts. It ignores each message whose seq
+    is not above the seq of that list. After a lost connection it does both again.
+    """
+    # Subscribe before accepting: once the browser sees the connection, it misses nothing.
+    with replay.feed.subscribe() as messages:
+        await websocket.accept()
+        sender = asyncio.create_task(_send_messages(websocket, messages))
+        try:
+            # Nothing a browser says matters, except that it leaves.
+            while (await websocket.receive())["type"] != "websocket.disconnect":
+                pass
+        finally:
+            sender.cancel()
+
+
+async def _send_messages(websocket: WebSocket, messages: asyncio.Queue[str | None]) -> None:
+    try:
+        while (text := await messages.get()) is not None:
+            await websocket.send_text(text)
+        await websocket.close(status.WS_1013_TRY_AGAIN_LATER, "too slow, please reconnect")
+    except WebSocketDisconnect:
+        pass  # stream_alerts is told as well
