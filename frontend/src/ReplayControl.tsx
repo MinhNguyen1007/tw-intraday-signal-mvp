@@ -1,4 +1,4 @@
-import { type SubmitEvent, useId, useState } from 'react'
+import { type SubmitEvent, useId, useRef, useState } from 'react'
 import { parseSpeed } from './format.ts'
 import type { Replay } from './messages.ts'
 import { type Problem, startReplay } from './startReplay.ts'
@@ -21,9 +21,18 @@ interface Props {
 /** The status of the replay, the choice of speed and the start button. */
 export function ReplayControl({ replay, live, t }: Props) {
   const [choice, setChoice] = useState<Choice>({ option: '60', custom: '' })
+  const [loaded, setLoaded] = useState(false)
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
   const problemId = useId()
+  const status = useRef<HTMLDivElement>(null)
+
+  // Loading the page again must not hide at which speed the last replay ran. Only once: after
+  // that the choice belongs to the reader.
+  if (!loaded && replay) {
+    setLoaded(true)
+    if (replay.speed !== null) setChoice(choiceOf(replay.speed))
+  }
 
   // A problem is only true for the situation it was reported in.
   const situation = `${live} ${replay?.status}`
@@ -51,6 +60,9 @@ export function ReplayControl({ replay, live, t }: Props) {
       return
     }
     setProblem(null)
+    setChoice(choiceOf(speed)) // 600x that was typed is the button 600x, as while it runs
+    // The button and the field are locked from now on, and what is locked loses the focus.
+    status.current!.focus()
     setSending(true)
     const answer = await startReplay(speed)
     setSending(false)
@@ -59,7 +71,7 @@ export function ReplayControl({ replay, live, t }: Props) {
 
   return (
     <form className="panel control" onSubmit={submit} noValidate>
-      <div className="status" data-status={replay?.status}>
+      <div className="status" data-status={replay?.status} ref={status} tabIndex={-1}>
         <p className="name">{replay ? t.status[replay.status] : '–'}</p>
         {reason && <p>{reason}</p>}
       </div>

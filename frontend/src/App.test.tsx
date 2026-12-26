@@ -347,6 +347,62 @@ test('click3: a problem is gone when the situation is a new one', async () => {
   expect(find<HTMLButtonElement>('button[type="submit"]').disabled).toBe(true)
 })
 
+test('speed5: a page that is loaded again shows the speed of the last replay', async () => {
+  await open({ ...RUNNING, status: 'FINISHED', speed: 600 })
+  expect(checked()).toBe('600')
+
+  await reload({ ...RUNNING, status: 'INTERRUPTED', speed: 1200 })
+  expect(checked()).toBe('custom')
+  expect(field().value).toBe('1200')
+  await click('button[type="submit"]')
+  expect(posts).toEqual(['{"speed":1200}'])
+
+  await reload(REPLAY) // there was no replay yet, so it is the speed of the server
+  expect(checked()).toBe('60')
+})
+
+test('speed6: a replay of another tab does not change what is chosen here', async () => {
+  await open()
+  await click('input[value="300"]')
+  await send({ seq: 11, type: 'reset', data: { ...RUNNING, speed: 1200 } })
+  expect(checked()).toBe('custom') // while it runs, every tab shows the true speed
+  await send({ seq: 12, type: 'replay', data: { ...RUNNING, speed: 1200, status: 'FINISHED' } })
+  expect(checked()).toBe('300')
+})
+
+test('speed7: what was typed is shown the same way during and after the replay', async () => {
+  await open()
+  await type('600x') // there is a button for this speed
+  await click('button[type="submit"]')
+  expect(posts).toEqual(['{"speed":600}'])
+  const shown = () => [checked(), field().value]
+  await send({ seq: 11, type: 'reset', data: { ...RUNNING, speed: 600 } })
+  expect(shown()).toEqual(['600', ''])
+  await send({ seq: 12, type: 'replay', data: { ...RUNNING, speed: 600, status: 'FINISHED' } })
+  expect(shown()).toEqual(['600', ''])
+
+  // What was typed but then not used does not come back either.
+  await type('777')
+  await click('input[value="300"]')
+  await click('button[type="submit"]')
+  await send({ seq: 13, type: 'reset', data: { ...RUNNING, speed: 300 } })
+  await send({ seq: 14, type: 'replay', data: { ...RUNNING, speed: 300, status: 'FINISHED' } })
+  expect(shown()).toEqual(['300', ''])
+})
+
+test('focus1: starting a replay does not send the keyboard back to the top of the page', async () => {
+  await open()
+  const button = find<HTMLButtonElement>('button[type="submit"]')
+  await act(() => button.focus())
+  await click('button[type="submit"]')
+  await send({ seq: 11, type: 'reset', data: RUNNING })
+  // The button is locked now, and a locked button cannot keep the focus.
+  expect(button.disabled).toBe(true)
+  expect(document.activeElement).toBe(find('.status'))
+  expect(document.activeElement!.textContent).toBe('RUNNING')
+  expect(find('.status').tabIndex).toBe(-1) // not a stop of its own
+})
+
 // --- The table of alerts ----------------------------------------------------
 
 const FINISHED = { ...RUNNING, status: 'FINISHED' }

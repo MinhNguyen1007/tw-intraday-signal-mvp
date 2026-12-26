@@ -91,7 +91,7 @@ function useReport(alert: Alert | null, live: boolean) {
     setAnswer(null)
     setAttempt(attempt + 1)
   }
-  return { report: answer?.id === id && answer !== null ? answer.report : 'LOADING', tryAgain } as const
+  return { report: answer?.report ?? 'LOADING', tryAgain } as const
 }
 
 /** How far the Telegram message is. Only a failure needs more words. */
@@ -164,7 +164,10 @@ function Verdict({ report, t }: { report: Report; t: Texts }) {
         <Note text={t.verified}>{badge}</Note>
       ) : (
         <>
-          {badge} {t.fallback} · {explainReason(t.fallbackReasons, report.fallback_reason, t)}
+          {badge}{' '}
+          <span>
+            {t.fallback} · {explainReason(t.fallbackReasons, report.fallback_reason, t)}
+          </span>
         </>
       )}
     </p>

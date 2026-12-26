@@ -42,6 +42,8 @@ export interface Alert {
   signal: { volume_shares: number }
   simulation: {
     status: (typeof TRADES)[number]
+    entry_time_tst: string | null
+    exit_time_tst: string | null
     entry_price: number | null
     exit_price: number | null
     gross_return_pct: number | null
@@ -134,7 +136,7 @@ function isReplay(data: unknown): data is Replay {
     isObject(data) &&
     isOneOf(STATUSES, data.status) &&
     (data.speed === null || typeof data.speed === 'number') &&
-    (data.session_time_tst === null || isTime(data.session_time_tst)) &&
+    isTimeOrNull(data.session_time_tst) &&
     isCount(data.clean_ticks) &&
     isCount(data.dirty_ticks) &&
     isCount(data.flagged_ticks) &&
@@ -156,6 +158,8 @@ function isAlert(data: unknown): data is Alert {
     typeof data.signal.volume_shares === 'number' &&
     isObject(data.simulation) &&
     isOneOf(TRADES, data.simulation.status) &&
+    isTimeOrNull(data.simulation.entry_time_tst) &&
+    isTimeOrNull(data.simulation.exit_time_tst) &&
     isNumberOrNull(data.simulation.entry_price) &&
     isNumberOrNull(data.simulation.exit_price) &&
     isNumberOrNull(data.simulation.gross_return_pct) &&
@@ -204,6 +208,10 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 function isCount(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) >= 0
+}
+
+function isTimeOrNull(value: unknown): value is string | null {
+  return value === null || isTime(value)
 }
 
 function isTime(value: unknown): value is string {

@@ -1,6 +1,6 @@
 import type { View } from './feed.ts'
 import { type Zone, formatClock, formatCount, formatDate } from './format.ts'
-import type { Replay } from './messages.ts'
+import type { Alert, Replay } from './messages.ts'
 import { Note } from './Note.tsx'
 import { ReplayControl } from './ReplayControl.tsx'
 import { Results } from './Results.tsx'
@@ -14,14 +14,14 @@ interface Props {
 
 /** The whole page. It shows what the server says and calculates nothing. */
 export function Dashboard({ view, language, onLanguage }: Props) {
-  const { connection, replay } = view
+  const { connection, replay, alerts } = view
   const t = TEXTS[language]
-  const time = replay?.session_time_tst ?? null
+  const time = sessionTime(replay, alerts)
   return (
     <>
       <header className="band">
-        <div className="wide title-row">
-          <div>
+        <div className="wide">
+          <div className="title">
             <h1>{t.title}</h1>
             <p>{t.notice}</p>
           </div>
@@ -44,21 +44,21 @@ export function Dashboard({ view, language, onLanguage }: Props) {
               ))}
             </div>
           </div>
-        </div>
-        <div className="wide clock-row">
-          <Clock city={t.cities.TST} offset="UTC+8" zone="TST" time={time} />
-          <Clock city={t.cities.ICT} offset="UTC+7" zone="ICT" time={time} />
-          <dl className="session">
-            <div>
-              <dt>{t.tradingDay}</dt>
-              <dd>{formatDate(time, language) || '–'}</dd>
-            </div>
-            <div>
-              <dt>{t.session}</dt>
-              <dd>09:00–13:30 TST</dd>
-              <dd>08:00–12:30 ICT</dd>
-            </div>
-          </dl>
+          <div className="clocks">
+            <Clock city={t.cities.TST} offset="UTC+8" zone="TST" time={time} />
+            <Clock city={t.cities.ICT} offset="UTC+7" zone="ICT" time={time} />
+            <dl className="session">
+              <div>
+                <dt>{t.tradingDay}</dt>
+                <dd>{formatDate(time, language) || '–'}</dd>
+              </div>
+              <div>
+                <dt>{t.session}</dt>
+                <dd>09:00–13:30 TST</dd>
+                <dd>08:00–12:30 ICT</dd>
+              </div>
+            </dl>
+          </div>
         </div>
       </header>
 
@@ -76,6 +76,22 @@ export function Dashboard({ view, language, onLanguage }: Props) {
       </main>
     </>
   )
+}
+
+/**
+ * The server sends its time only now and then, but every alert and trade at once. The latest of
+ * all these times is what the session has certainly reached.
+ */
+function sessionTime(replay: Replay | null, alerts: readonly Alert[]): string | null {
+  if (!replay || replay.session_time_tst === null) return null
+  return alerts
+    .flatMap(({ timestamp_tst, simulation }) => [
+      timestamp_tst,
+      simulation.entry_time_tst,
+      simulation.exit_time_tst,
+    ])
+    .filter((time) => time !== null)
+    .reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a), replay.session_time_tst)
 }
 
 function Clock(props: { city: string; offset: string; zone: Zone; time: string | null }) {

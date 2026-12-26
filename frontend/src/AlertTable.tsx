@@ -10,6 +10,12 @@ export const SIDES: Record<Alert['side'], string> = {
   UNKNOWN: 'UNKNOWN',
 }
 
+/**
+ * The share of each column, in percent. Without it the columns would move whenever a trade or a
+ * report changes its state.
+ */
+const WIDTHS = [8.8, 7.2, 6, 9.4, 9.1, 8.5, 6.8, 6.8, 9, 9, 11, 8.4]
+
 interface Props {
   alerts: readonly Alert[]
   selected: string | null // an alert_id
@@ -21,6 +27,11 @@ interface Props {
 export function AlertTable({ alerts, selected, onSelect, t }: Props) {
   return (
     <table className="alerts">
+      <colgroup>
+        {WIDTHS.map((width, i) => (
+          <col key={i} width={`${width}%`} />
+        ))}
+      </colgroup>
       <thead>
         <tr>
           <th scope="col">

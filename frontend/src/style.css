@@ -26,6 +26,10 @@
   margin: 0;
 }
 
+html {
+  scrollbar-gutter: stable; /* the page does not jump when it becomes longer than the screen */
+}
+
 body {
   background: var(--page);
   color: var(--ink);
@@ -55,21 +59,26 @@ h2 {
 .band {
   background: var(--band);
   color: var(--band-ink);
-  padding-block: 18px 22px;
+  padding-block: 12px;
 }
 
-.title-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
+/* One row, so that the table below has room for a whole day of alerts. */
+.band .wide {
+  display: grid;
+  grid-template: 'title clocks tools' auto / fit-content(280px) 1fr auto;
+  align-items: center;
+  gap: 14px 36px;
 }
 
-.title-row h1 {
+.title {
+  grid-area: title;
+}
+
+.title h1 {
   font-size: 1.2rem;
 }
 
-.title-row p {
+.title p {
   color: var(--band-soft);
 }
 
@@ -89,6 +98,7 @@ h2 {
 }
 
 .tools {
+  grid-area: tools;
   display: flex;
   align-items: center;
   gap: 10px 20px;
@@ -131,7 +141,7 @@ h2 {
   outline-offset: -2px;
 }
 
-.title-row [data-connection='LIVE'] {
+.tools [data-connection='LIVE'] {
   color: var(--band-ink);
 }
 
@@ -139,7 +149,7 @@ h2 {
   background: #35c46a;
 }
 
-.title-row [data-connection='RECONNECTING'] {
+.tools [data-connection='RECONNECTING'] {
   color: #ffd079;
 }
 
@@ -147,12 +157,12 @@ h2 {
   background: #ffb938;
 }
 
-.clock-row {
+.clocks {
+  grid-area: clocks;
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 16px 56px;
-  margin-top: 20px;
+  align-items: center;
+  gap: 14px 28px;
 }
 
 .clock p:first-child {
@@ -165,7 +175,7 @@ h2 {
 }
 
 .clock .digits {
-  font-size: 3.2rem;
+  font-size: 2.2rem;
   font-weight: 600;
   line-height: 1.1;
   letter-spacing: -0.01em;
@@ -181,9 +191,8 @@ h2 {
 
 .session {
   display: flex;
-  gap: 16px 40px;
+  gap: 14px 28px;
   margin-left: auto;
-  padding-bottom: 6px;
 }
 
 .session dt {
@@ -199,15 +208,15 @@ h2 {
 
 main {
   display: grid;
-  gap: 16px;
-  padding-block: 20px 32px;
+  gap: 12px;
+  padding-block: 12px 32px;
 }
 
 .panel {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 16px 20px;
+  padding: 12px 20px;
   min-width: 0;
 }
 
@@ -229,10 +238,15 @@ main {
 }
 
 .status {
-  flex: 1 1 260px;
+  flex: 1 1 140px;
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--soft);
+}
+
+/* It takes the focus from the start button, but nothing can be done with it. */
+.status:focus {
+  outline: none;
 }
 
 .status .name {
@@ -333,7 +347,7 @@ fieldset input[type='text'] {
 }
 
 fieldset input[type='text']::placeholder {
-  color: #6b7885;
+  color: #5f6c79;
 }
 
 fieldset input[aria-invalid='true'] {
@@ -389,6 +403,9 @@ fieldset:disabled input {
 }
 
 .counts > div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
   padding-inline: 20px;
 }
 
@@ -397,9 +414,9 @@ fieldset:disabled input {
 }
 
 .counts .number {
-  font-size: 1.9rem;
+  font-size: 1.5rem;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
 
@@ -417,6 +434,14 @@ fieldset:disabled input {
 .alerts td .note,
 .verdict .note {
   text-decoration: none;
+}
+
+/* A dash is too small for a finger. "Failed" in the last column is not, and next to it stands
+   the button of the report. */
+.alerts td:not(:last-child) .note::before {
+  content: '';
+  position: absolute;
+  inset: -10px -14px;
 }
 
 /* The gap to the label belongs to the note, so the mouse can reach the text to select it. */
@@ -456,7 +481,7 @@ fieldset:disabled input {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 372px;
   align-items: start;
-  gap: 16px;
+  gap: 12px;
 }
 
 .results .panel {
@@ -527,7 +552,7 @@ fieldset:disabled input {
 
 .alerts {
   width: calc(100% + 24px);
-  margin: 10px -12px 12px;
+  margin: 4px -12px 0;
   border-collapse: collapse;
   font-size: 0.93rem;
   line-height: 1.3;
@@ -535,7 +560,7 @@ fieldset:disabled input {
 
 .alerts th,
 .alerts td {
-  padding: 7px 8px;
+  padding: 3px 8px;
   text-align: left;
   vertical-align: middle;
 }
@@ -625,13 +650,14 @@ fieldset:disabled input {
   text-decoration: underline;
 }
 
+/* A long reason goes on next to its badge, not below it. */
 .verdict {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
   color: var(--soft);
-  margin-block: 12px 4px;
-}
-
-.verdict .badge {
-  margin-right: 4px;
+  font-size: 0.87rem;
+  margin-block: 10px 4px;
 }
 
 .report .label {
@@ -695,6 +721,15 @@ code {
 
 /* --- Narrow screens --- */
 
+@media (max-width: 1340px) {
+  .band .wide {
+    grid-template: 'title tools' auto 'clocks clocks' auto / 1fr auto;
+  }
+  .clocks {
+    column-gap: 56px;
+  }
+}
+
 @media (max-width: 1240px) {
   .results {
     grid-template-columns: minmax(0, 1fr);
@@ -714,6 +749,13 @@ code {
   }
 }
 
+@media (max-width: 890px) {
+  /* The start button stays next to the speeds. */
+  .status {
+    flex-basis: 100%;
+  }
+}
+
 @media (max-width: 820px) {
   .counts {
     grid-template-columns: 1fr 1fr;
@@ -723,47 +765,42 @@ code {
     border-left: 0;
   }
 
-  /* No room for twelve columns: every alert becomes a block of four lines. */
+  /* No room for twelve columns: every alert becomes a block of three lines. */
   .alerts,
   .alerts thead,
   .alerts tbody {
     display: block;
   }
-  /* Every block names its cells itself. Of the header only the two hidden notes are left. */
+  /* Every block names its cells itself. Of the header only the two hidden notes are left, on
+     the line of the title. */
   .alerts thead tr {
     display: flex;
+    justify-content: flex-end;
     gap: 20px;
     border-bottom: 1px solid var(--line);
+    margin-top: -24px;
     padding: 0 12px 8px;
   }
   .alerts th:not(.return) {
     display: none;
   }
   .alerts th.return {
-    flex: none;
     border: 0;
     padding: 0;
   }
   .alerts tbody tr {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 8px;
     border-bottom: 1px solid var(--line);
-    padding: 12px;
+    padding: 10px 12px;
   }
   .alerts td,
   .alerts td:first-child,
   .alerts .number {
-    flex: 1 0 28%;
     border: 0;
     padding: 0;
     text-align: left;
-  }
-  .alerts td.price {
-    flex-basis: 18%;
-  }
-  .alerts td.return {
-    flex-basis: 26%;
   }
   .alerts td::before {
     content: attr(data-label);
@@ -778,11 +815,12 @@ code {
 }
 
 @media (max-width: 520px) {
-  .clock-row {
-    gap: 14px 24px;
+  .clocks {
+    column-gap: 24px;
   }
-  .clock .digits {
-    font-size: 2.3rem;
+  .clock p:first-child span {
+    display: block;
+    margin-left: 0;
   }
   .panel:not(.counts),
   .counts > div {

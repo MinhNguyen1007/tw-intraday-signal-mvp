@@ -74,6 +74,8 @@ export function formatPercent(percent: number): string {
 /** The speed somebody typed, or null if it is not a plain number above 0. */
 export function parseSpeed(text: string): number | null {
   const digits = /^(\d+\.?\d*|\.\d+)x?$/i.exec(text.trim())?.[1]
+  // 1.000 is one in English and a thousand in Vietnamese: better ask than guess.
+  if (digits && /^[1-9]\d{0,2}\.\d{3}$/.test(digits)) return null
   const speed = Number(digits)
   return Number.isFinite(speed) && speed > 0 ? speed : null
 }

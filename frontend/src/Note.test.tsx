@@ -80,6 +80,13 @@ test('hint3: a tap shows it, and the next one hides it', async () => {
   expect(shown()).toBeNull()
 })
 
+test('hint7: it is closed when the size of the window changes, because its place was for the old size', async () => {
+  await act(() => label().focus())
+  expect(shown()).toBe('before costs')
+  await act(() => window.dispatchEvent(new Event('resize')))
+  expect(shown()).toBeNull()
+})
+
 test('hint4: a tap only shows the note, a mouse click still opens the row', async () => {
   await tap(label())
   expect(opened).toBe(0)

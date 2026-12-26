@@ -128,6 +128,7 @@ test.each([
   ['simulation', { ...FIRST.simulation, status: 'SLEEPING' }],
   ['simulation', { ...FIRST.simulation, entry_price: '1060' }],
   ['simulation', { ...FIRST.simulation, exit_price: undefined }],
+  ['simulation', { ...FIRST.simulation, exit_time_tst: '2026-12-23T09:30:22' }],
   ['simulation', { ...FIRST.simulation, gross_return_pct: '-0.9434' }],
   ['simulation', { ...FIRST.simulation, net_return_pct: {} }],
   ['report_status', 'SLEEPING'],

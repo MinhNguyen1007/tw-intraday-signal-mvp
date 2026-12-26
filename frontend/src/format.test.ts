@@ -97,6 +97,9 @@ test.each([
   '-60',
   'fast',
   '1,000', // 1000 in English, 1 in Vietnamese: better ask than guess
+  '1.000', // the other way round, and at 1x the day takes 4.5 hours
+  '12.500x',
+  '1.000.000',
   '1e3',
   '0x10',
   'NaN',

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { Dashboard } from './Dashboard.tsx'
 import type { View } from './feed.ts'
 import type { Replay } from './messages.ts'
-import { alertNamed } from './testData.ts'
+import { alertNamed, alertWith } from './testData.ts'
 import type { Language } from './texts.ts'
 
 afterEach(() => {
@@ -90,6 +90,24 @@ describe.each(['Asia/Ho_Chi_Minh', 'America/New_York'])('on a computer in %s', (
     expect(text).toContain('ICT (UTC+7) 09:14:58')
     expect(text).toContain('Wed, 23 Dec 2026')
   })
+})
+
+test('page8: the clock is never behind an alert that is already in the table', () => {
+  // The server sends the time only now and then, but every alert at once. At 300x half a second
+  // is 0.5 * 300 = 150 seconds of the session.
+  const replay = { ...RUNNING, session_time_tst: '2026-12-23T11:03:44+08:00' }
+  const alert = (timestamp_tst: string) => alertWith({ timestamp_tst })
+  const early = alert('2026-12-23T09:15:10+08:00')
+  const newest = alert('2026-12-23T11:05:18+08:00')
+
+  const { text } = open({ replay, alerts: [early, newest] })
+  expect(text).toContain('TST (UTC+8) 11:05:18')
+  expect(text).toContain('ICT (UTC+7) 10:05:18')
+  // The same for a trade: what is sold at 11:55:08 cannot be shown at 11:03:44.
+  const sold = alertWith({}, { exit_time_tst: '2026-12-23T11:55:08+08:00' })
+  expect(open({ replay, alerts: [sold, newest] }).text).toContain('TST (UTC+8) 11:55:08')
+  // An alert of the past does not turn the clock back.
+  expect(open({ replay, alerts: [early] }).text).toContain('TST (UTC+8) 11:03:44')
 })
 
 test('page4: the four counts of the sample day', () => {

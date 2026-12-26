@@ -35,7 +35,11 @@ export function Note({ text, children, tabStop = true, className = '' }: Props) 
     }
     document.addEventListener('keydown', hide)
     document.addEventListener('pointerdown', hide)
+    // Its place was found for the old size of the window.
+    const close = () => setOpen(false)
+    window.addEventListener('resize', close)
     return () => {
+      window.removeEventListener('resize', close)
       document.removeEventListener('keydown', hide)
       document.removeEventListener('pointerdown', hide)
     }
