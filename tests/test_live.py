@@ -1227,8 +1227,9 @@ def test_real2_a_browser_that_crashes_disturbs_nobody(real_server):
         empty = real_server.get()
         real_server.start()
         real_server.play_until("09:15:11")
-        # Cut the connection without a word: no goodbye, just a reset.
-        crashing.socket.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("hh", 1, 0))
+        # Cut the connection without a word: no goodbye, just a reset. Linux and macOS want two
+        # ints here, Windows two shorts. It reads the same 1 and 0 from the first of the ints.
+        crashing.socket.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
         crashing.socket.close()
         real_server.finish()
         messages = read_until_done(healthy)
