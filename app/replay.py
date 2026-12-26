@@ -30,7 +30,7 @@ from app.engine import (
 )
 from app.feed import Feed
 from app.models import Config
-from app.report import LLM, Unavailable, write_report
+from app.report import LLM, Unavailable, filter_news, write_report
 from app.store import Store
 
 logger = logging.getLogger(__name__)
@@ -195,7 +195,7 @@ class Replay:
         return {"seq": self._seq, "replay": self.state(), "alerts": alerts}
 
     def report(self, alert_id: str) -> dict | None:
-        """The report of an alert and its status. None if there is no such alert."""
+        """The report of an alert, its status and the cited news. None: no such alert."""
         alert = self._store.alert(alert_id)
         if alert is None:
             return None
@@ -204,7 +204,24 @@ class Replay:
             "alert_id": alert_id,
             "status": self._status_of_report(alert, report),
             "report": report,
+            "news": self._cited_news(alert, report) if report else [],
         }
+
+    def _cited_news(self, alert: dict, report: dict) -> list[dict]:
+        """What a reader needs to look up a citation. News that is not cited stays out."""
+        cited = {source for claim in report["claims"] for source in claim["citations"]}
+        try:
+            news = load_news(self._data_dir / "news.json")
+        except BadDataFile as error:
+            logger.error("%s: no titles for the cited news: %s", alert["alert_id"], error)
+            return []
+        # The file may have been edited since the report was written, so filter it again.
+        allowed = filter_news({"alert": alert, "news": news})["allowed_news"]
+        return [
+            {name: item[name] for name in ("id", "timestamp_tst", "headline")}
+            for item in allowed
+            if item["id"] in cited
+        ]
 
     def state(self) -> dict:
         return asdict(self._state)

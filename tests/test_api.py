@@ -833,6 +833,7 @@ def test_rep1_waiting_for_the_trade_then_written(server):
             "alert_id": FIRST_ALERT,
             "status": "WAITING_TRADE",
             "report": None,
+            "news": [],
         }
 
     server.play_until("09:30:22")  # sold

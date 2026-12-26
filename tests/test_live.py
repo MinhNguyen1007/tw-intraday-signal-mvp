@@ -218,6 +218,7 @@ def test_queue6_an_unexpected_error_costs_only_one_report(running, monkeypatch, 
             "alert_id": SECOND_ALERT,
             "status": "FAILED",
             "report": None,
+            "news": [],
         }
     # The log says what and where, but not the text of the error (decision B13).
     assert f"{SECOND_ALERT}: no report, unexpected RuntimeError" in caplog.text
@@ -325,7 +326,7 @@ def test_queue9_a_late_answer_is_not_given_to_the_new_replay(
         calls.append(f"{run} ended")
         if run == "old" and ending == "error":
             raise RuntimeError
-        return {"alert_id": alert["alert_id"], "verification_status": run}
+        return {"alert_id": alert["alert_id"], "verification_status": run, "claims": []}
 
     monkeypatch.setattr(app.replay, "write_report", stubborn)
     with running() as server:
@@ -423,6 +424,7 @@ def test_queue11_a_power_cut_leaves_no_alert_waiting_either(running, db_file, tm
             "alert_id": SECOND_ALERT,
             "status": "NO_REPORT",
             "report": None,
+            "news": [],
         }
 
 
@@ -581,6 +583,7 @@ def test_note1_a_verified_report(running):
                 }
             ],
         },
+        "news": [],  # the report cites none
     }
     assert f"- {text} [{FIRST_ALERT}]" in markdown
 
@@ -647,6 +650,84 @@ def test_note5_a_report_is_the_same_after_a_restart(running):
         before = all_reports(server)
     with running() as server:
         assert all_reports(server) == before
+
+
+# --- The news that a report cites -----------------------------------------
+
+# From data/news.json. All three are about 2330 and were out when the alert was raised at
+# 09:15:10. N04 was published at 09:18.
+NEWS_OF_FIRST_ALERT = [
+    {
+        "id": "N01",
+        "timestamp_tst": "2026-12-23T08:45:00+08:00",
+        "headline": "[模擬新聞] 外資盤前評估先進製程產能利用率維持高檔",
+    },
+    {
+        "id": "N02",
+        "timestamp_tst": "2026-12-23T09:10:00+08:00",
+        "headline": "[Mock] Institutional desk notes steady early bids in foundry bellwether",
+    },
+    {
+        "id": "N03",
+        "timestamp_tst": "2026-12-23T09:15:10+08:00",
+        "headline": "[Mock] Sector commentary highlights AI server packaging demand",
+    },
+]
+
+
+def change_news(data_dir, change):
+    """Edit data/news.json while the server runs. `change` gets the news by id."""
+    path = data_dir / "news.json"
+    items = json.loads(path.read_text(encoding="utf-8"))
+    change({item["id"]: item for item in items})
+    path.write_text(json.dumps(items), encoding="utf-8")
+
+
+def test_cited1_title_and_time_of_the_cited_news(server):
+    server.start()
+    server.finish()
+    # The template report cites every piece of news that was out in time.
+    assert report(server, FIRST_ALERT)["news"] == NEWS_OF_FIRST_ALERT
+
+
+def test_cited2_news_that_the_report_does_not_cite_is_not_given(running):
+    def cites_one(alert):
+        answer = correct_answer(alert)
+        claim = {"citations": ["N02"], "fields": [], "text": "A desk noted steady early bids."}
+        answer["claims"].append(claim)
+        return answer
+
+    with running(llm=FakeLLM(answer=cites_one).llm) as server:
+        server.start()
+        server.play_until("09:31:00")
+        answer = report(server, FIRST_ALERT)
+
+    assert answer["report"]["verification_status"] == "VERIFIED"
+    assert answer["news"] == [NEWS_OF_FIRST_ALERT[1]]
+
+
+def test_cited3_a_report_stays_readable_without_the_news_file(server, data_dir, caplog):
+    server.start()
+    server.finish()
+    (data_dir / "news.json").unlink()
+
+    answer = report(server, FIRST_ALERT)
+    assert answer["status"] == "DONE"
+    assert answer["report"]["claims"]
+    assert answer["news"] == []
+    assert "news.json was not found" in caplog.text
+
+
+def test_cited4_news_that_became_future_news_is_not_shown(server, data_dir):
+    server.start()
+    server.finish()
+
+    def change(news):
+        news["N01"]["timestamp_tst"] = "2026-12-23T09:15:11+08:00"  # a second after the alert
+        news["N02"]["symbol"] = "2317"  # another stock
+
+    change_news(data_dir, change)
+    assert report(server, FIRST_ALERT)["news"] == NEWS_OF_FIRST_ALERT[2:]
 
 
 # --- The WebSocket --------------------------------------------------------
