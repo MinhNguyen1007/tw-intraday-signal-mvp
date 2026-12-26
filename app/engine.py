@@ -148,6 +148,9 @@ class SignalDetector:
 
     def __init__(self, config: Config):
         self.config = config
+        # float: timedelta does not take a Decimal. It rounds to a millionth of a second.
+        self.split_window = timedelta(seconds=float(config.split_window_sec))
+        self.cooldown = timedelta(seconds=float(config.alert_cooldown_sec))
         self.suppressed_count = 0
         self._windows = defaultdict(deque)  # (symbol, side) -> recent prints, oldest first
         self._last_sent = {}  # (symbol, side, rule_type) -> time of the last alert sent
@@ -170,7 +173,7 @@ class SignalDetector:
         window = self._windows[tick.symbol, tick.side]
         window.append(tick)
         # A print exactly split_window_sec old still counts.
-        oldest_allowed = tick.timestamp - timedelta(seconds=self.config.split_window_sec)
+        oldest_allowed = tick.timestamp - self.split_window
         while window[0].timestamp < oldest_allowed:
             window.popleft()
 
@@ -183,9 +186,8 @@ class SignalDetector:
     def _passes_cooldown(self, alert: Alert) -> bool:
         key = (alert.symbol, alert.side, alert.rule_type)
         last_sent = self._last_sent.get(key)
-        cooldown = timedelta(seconds=self.config.alert_cooldown_sec)
 
-        if last_sent is not None and alert.timestamp - last_sent < cooldown:
+        if last_sent is not None and alert.timestamp - last_sent < self.cooldown:
             # last_sent stays unchanged, so a blocked alert never extends the wait.
             self.suppressed_count += 1
             return False
@@ -201,7 +203,7 @@ class TradeSimulator:
     """
 
     def __init__(self, config: Config):
-        self.hold = timedelta(minutes=config.hold_minutes)
+        self.hold = timedelta(minutes=float(config.hold_minutes))
         self._active = []  # trades still waiting to buy or to sell, oldest first
         self._last_tick = {}  # symbol -> its latest tick before the close
 

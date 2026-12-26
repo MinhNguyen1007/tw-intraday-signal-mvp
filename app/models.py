@@ -12,11 +12,11 @@ class Config:
     """Every threshold and cost rate. No defaults: a missing value must be an error."""
 
     notional_threshold_twd: Decimal
-    split_window_sec: int
+    split_window_sec: Decimal
     split_min_prints: int
     split_total_twd: Decimal
-    alert_cooldown_sec: int
-    hold_minutes: int
+    alert_cooldown_sec: Decimal
+    hold_minutes: Decimal
     commission_rate: Decimal
     commission_discount: Decimal
     sell_tax_rate: Decimal
@@ -24,16 +24,40 @@ class Config:
     price_limit_pct: Decimal
 
 
+# These three are added to a time. The limit is longer than any trading day, in minutes and in
+# seconds, and still short enough for a date.
+DURATIONS = ("split_window_sec", "alert_cooldown_sec", "hold_minutes")
+MAX_DURATION = 1_000_000
+
+
 def load_config(path: Path) -> Config:
+    """Read config.json. A missing or senseless value raises ValueError and names it, so the
+    server does not start instead of breaking off in the middle of a replay."""
+    path = Path(path)
     # parse_float=Decimal keeps 0.001425 exact instead of a rounded float.
-    values = json.loads(Path(path).read_text(encoding="utf-8"), parse_float=Decimal)
+    values = json.loads(path.read_text(encoding="utf-8"), parse_float=Decimal)
     names = [field.name for field in fields(Config)]
 
     missing = [name for name in names if name not in values]
     if missing:
         raise ValueError(f"{path} is missing: {', '.join(missing)}")
 
+    problems = [problem for name in names if (problem := _problem(name, values[name]))]
+    if problems:
+        raise ValueError(f"{path.name}: {'; '.join(problems)}")
+
     return Config(**{name: values[name] for name in names})
+
+
+def _problem(name: str, value: object) -> str | None:
+    # type() and not isinstance(): for Python, true is an int too. NaN arrives as a float.
+    is_number = type(value) in (int, Decimal)
+    if name in DURATIONS:
+        if not is_number or not 0 <= value <= MAX_DURATION:
+            return f"{name} must be a number from 0 to {MAX_DURATION:,}"
+    elif not is_number or value < 0:
+        return f"{name} must be a number, 0 or more"
+    return None
 
 
 @dataclass(frozen=True)

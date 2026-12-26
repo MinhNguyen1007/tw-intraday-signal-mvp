@@ -246,6 +246,14 @@ def test_idle3_a_config_without_a_threshold_stops_the_server(config_file, runnin
         pass
 
 
+def test_idle4_a_senseless_value_in_the_config_stops_the_server_too(config_file, running):
+    config_file.write_text(json.dumps(CONFIG | {"hold_minutes": "15"}), encoding="utf-8")
+
+    # Not only when somebody presses Start, which is when the value is needed first.
+    with pytest.raises(ValueError, match="hold_minutes must be a number"), running():
+        pass
+
+
 # --- Starting a replay ----------------------------------------------------
 
 
@@ -465,6 +473,26 @@ def test_run2_every_speed_gives_the_result_of_the_engine_alone(server, run_engin
     written |= {"delivery_status": "MOCK", "delivery_error": None}
     engine_alone = run_engine(read_rows(DATA / "ticks.csv"))
     assert server.alerts() == [alert | written for alert in engine_alone]
+
+
+def test_run2_a_whole_number_written_with_decimals_changes_nothing(running, config_file):
+    def whole_day():
+        with running() as server:
+            server.start(speed=600)
+            server.finish()
+            return server.replay(), server.alerts()
+
+    first = whole_day()
+    durations = {"split_window_sec": 10.0, "alert_cooldown_sec": 30.0, "hold_minutes": 15.0}
+    config_file.write_text(json.dumps(CONFIG | durations), encoding="utf-8")
+    assert '"hold_minutes": 15.0' in config_file.read_text(encoding="utf-8")
+
+    second = whole_day()
+
+    assert second == first
+    assert [alert["alert_id"] for alert in second[1]] == SEVEN_ALERTS
+    # Written as 15 again. The reports copy this number.
+    assert json.dumps(second[1][0]["params"]["hold_minutes"]) == "15"
 
 
 def test_run3_trades_still_open_are_sold_at_the_end_of_the_session(server):

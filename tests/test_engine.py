@@ -565,6 +565,27 @@ def test_j2_every_threshold_comes_from_the_config(config, trade, change, expecte
     assert summary(alerts) == expected
 
 
+def test_j3_the_window_and_the_cooldown_may_have_decimals(config, trade):
+    # A window of 2.5 s. 00.0, 01.0 and 02.5: the first print is exactly 2.5 s old and counts.
+    # 00.0, 01.0 and 02.6: it is 2.6 s old, so only two prints are left.
+    short = replace(config, split_window_sec=Decimal("2.5"))
+    in_time = [trade("10:00:00"), trade("10:00:01"), trade("10:00:02.500")]
+    too_late = [trade("10:00:00"), trade("10:00:01"), trade("10:00:02.600")]
+    assert summary(detect(short, in_time)[0]) == [("10:00:02", "SPLIT_ORDER")]
+    assert detect(short, too_late)[0] == []
+
+    # A cooldown of 1.5 s, three large prints of 500 * 2000 = 1,000,000. The second comes 1 s
+    # after the first and is blocked. The third comes 2 s after the first and is sent.
+    quick = replace(config, alert_cooldown_sec=Decimal("1.5"))
+    large = [trade(f"10:00:0{second}", 500, 2000) for second in range(3)]
+    alerts, suppressed = detect(quick, large)
+    assert [(clock, rule) for clock, rule in summary(alerts) if rule == "LARGE_PRINT"] == [
+        ("10:00:00", "LARGE_PRINT"),
+        ("10:00:02", "LARGE_PRINT"),
+    ]
+    assert suppressed == 1
+
+
 # --- Helpers for groups K-O -----------------------------------------------
 
 
@@ -921,6 +942,23 @@ def test_m3_hold_minutes_comes_from_the_config(config, trade, quote, simulate):
     # net: 1060.363978 / 1061.436753 - 1 = -0.1011%
     assert exit_(five) == ("09:20:12", 1065)
     assert returns(five) == (0.4717, -0.1011)
+
+
+def test_m4_the_holding_time_may_have_decimals(config, trade, quote, simulate):
+    rows = [
+        trade("09:15:10", 1055, 1500),
+        quote("09:15:12", 1055, 1060),
+        quote("09:16:41", 1045, 1050),
+        quote("09:16:42", 1065, 1070),
+    ]
+
+    (payload,) = simulate(rows, config=replace(config, hold_minutes=Decimal("1.5")))
+
+    # 1.5 minutes = 90 s. 09:15:12 + 90 s = 09:16:42, so 09:16:41 is one second too early.
+    # Buying at 1060 and selling at 1065 is the calculation of test_m3: 0.4717% and -0.1011%.
+    assert exit_(payload) == ("09:16:42", 1065)
+    assert returns(payload) == (0.4717, -0.1011)
+    assert payload["params"]["hold_minutes"] == 1.5
 
 
 # --- N. No look-ahead -----------------------------------------------------

@@ -741,6 +741,13 @@ def test_tpl1_a_finished_trade():
     ]
 
 
+def test_tpl1_a_holding_time_with_decimals():
+    result = report(alert=alert_with("params", hold_minutes=1.5))
+
+    assert "after the 1.5-minute holding time" in result["markdown"]
+    assert_passes_the_gate(result, alert_with("params", hold_minutes=1.5), NEWS)
+
+
 def test_tpl2_a_trade_sold_at_the_end_of_the_session():
     alert = alert_with("simulation", exit_reason="SESSION_END")
 

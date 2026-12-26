@@ -96,9 +96,8 @@ TELEGRAM_CHAT_ID=your-chat-id
 ```
 
 **Thresholds and costs** are in `config.json`. After a change, run `docker compose up --build`
-again. Without Docker, restart the server. `split_window_sec`, `alert_cooldown_sec` and
-`hold_minutes` must be written as whole numbers (`15`, not `15.0`), or the replay fails with a
-`TypeError`.
+again. Without Docker, restart the server. If a value is missing or makes no sense, the server
+does not start, and the error names the setting.
 
 ### Run without Docker
 
