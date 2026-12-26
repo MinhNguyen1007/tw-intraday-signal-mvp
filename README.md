@@ -97,7 +97,8 @@ TELEGRAM_CHAT_ID=your-chat-id
 
 **Thresholds and costs** are in `config.json`. After a change, run `docker compose up --build`
 again. Without Docker, restart the server. `split_window_sec`, `alert_cooldown_sec` and
-`hold_minutes` must be whole numbers.
+`hold_minutes` must be written as whole numbers (`15`, not `15.0`), or the replay fails with a
+`TypeError`.
 
 ### Run without Docker
 
@@ -191,7 +192,8 @@ Invoke-RestMethod -Method Post http://127.0.0.1:8000/replay/start -ContentType "
 curl -X POST http://127.0.0.1:8000/replay/start -H "Content-Type: application/json" -d '{"speed": 600}'
 ```
 
-http://127.0.0.1:8000/docs lists the three HTTP endpoints and lets you try them.
+http://127.0.0.1:8000/docs lists the three HTTP endpoints and lets you try them. That
+page needs an internet connection.
 
 ## Tests
 
@@ -238,8 +240,8 @@ five groups that the task asks for:
 - The check compares numbers and sources. It does not understand the meaning of a sentence, so
   advice without a number can pass, although the prompt forbids it.
 - It does not notice when a report leaves a number out.
-- A number equal to the stock symbol is always read as the symbol. In a report about 2330, the
-  sentence "bought at 2330" is not caught.
+- A bare `2330` in a report about 2330 is always read as the stock symbol, so the wrong price in
+  "bought at 2330" is not caught.
 - The LLM names the field behind each number. If it names the wrong field and copies that field's
   value, the mistake can pass, for example a selling price described as the purchase price.
 - Gemini is sometimes overloaded, and the report is then a `FALLBACK`. In the last full run, 5 of 8
@@ -250,8 +252,8 @@ five groups that the task asks for:
 **Running it**
 
 - The titles of cited news come from the current `data/news.json`, not from the time of the report.
-- The server does not check who connects, so the port is open on 127.0.0.1 only. Another website in
-  the same browser can still read `/ws/alerts` and start a replay.
+- The server does not check who connects, so the port is open on 127.0.0.1 only. Another website can
+  still read `/ws/alerts` and start a replay if your browser lets it reach this computer.
 - There is no button to stop a replay.
 - If the server stops during a replay, open trades keep saying `Holding` until the next replay.
 - If it is unclear whether a Telegram message arrived, it is marked `Failed` and not sent again.
