@@ -17,7 +17,7 @@ var/
 .git
 .claude/
 .pytest_cache/
-CLAUDE.md
+**/CLAUDE.md
 docs/
 tests/
 Trial_Engineering_Task/
