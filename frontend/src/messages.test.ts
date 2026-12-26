@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { readList, readMessage } from './messages.ts'
+import { readList, readMessage, readReport } from './messages.ts'
+import { FIRST, HOLDING, RAISED, answerFor } from './testData.ts'
 
 // Copied from what the real server sends for data/ticks.csv.
 const REPLAY = {
@@ -12,12 +13,7 @@ const REPLAY = {
   suppressed_alerts: 0,
   error: null,
 }
-const ALERT = {
-  alert_id: '2330-20261223T091510-LARGE-BUY-133',
-  symbol: '2330',
-  report_status: 'WAITING_TRADE',
-  verification_status: null,
-}
+const ALERT = RAISED
 
 const read = (message: unknown) => readMessage(JSON.stringify(message))
 
@@ -111,4 +107,73 @@ test.each([
   ['no alerts', { seq: 1, replay: REPLAY }],
 ])('list3: %s is not a list', (_, list) => {
   expect(readList(list)).toBeNull()
+})
+
+// --- One row of the table ---
+
+test('row1: an alert is read as it is in every step of its life', () => {
+  for (const alert of [RAISED, HOLDING, FIRST]) {
+    expect(read({ seq: 5, type: 'alert', data: alert })?.data).toEqual(alert)
+  }
+})
+
+test.each([
+  ['symbol', 2330],
+  ['side', 'BUY'],
+  ['rule_type', null],
+  ['timestamp_tst', '2026-12-23T09:15:10'], // no offset, see read7
+  ['signal', null],
+  ['signal', { volume_shares: '1500' }],
+  ['simulation', undefined],
+  ['simulation', { ...FIRST.simulation, status: 'SLEEPING' }],
+  ['simulation', { ...FIRST.simulation, entry_price: '1060' }],
+  ['simulation', { ...FIRST.simulation, exit_price: undefined }],
+  ['simulation', { ...FIRST.simulation, gross_return_pct: '-0.9434' }],
+  ['simulation', { ...FIRST.simulation, net_return_pct: {} }],
+  ['report_status', 'SLEEPING'],
+  ['verification_status', 'TRUE'],
+  ['verification_status', null], // DONE, but nobody says how the check went
+])('row2: an alert with %s = %j is refused', (field, value) => {
+  expect(read({ seq: 5, type: 'alert', data: { ...FIRST, [field]: value } })).toBeNull()
+})
+
+test('row3: a report that is not finished cannot be verified', () => {
+  const alert = { ...FIRST, report_status: 'GENERATING', verification_status: 'VERIFIED' }
+  expect(read({ seq: 5, type: 'alert', data: alert })).toBeNull()
+})
+
+// --- The answer of GET /alerts/{alert_id}/report ---
+
+test('report1: a report is read as it is, together with the news it cites', () => {
+  const answer = answerFor('A')
+  expect(readReport(answer, 'A')).toMatchObject({
+    verification_status: 'VERIFIED',
+    fallback_reason: null,
+    label: 'Internal simulated research note, not trading advice.',
+    claims: answer.report.claims,
+    news: answer.news,
+  })
+})
+
+test('report2: broken news is left out, the report stays readable', () => {
+  const good = answerFor('A').news[0]!
+  const news = [null, { ...good, headline: 7 }, { ...good, timestamp_tst: 'soon' }, good]
+  expect(readReport(answerFor('A', {}, news), 'A')?.news).toEqual([good])
+  expect(readReport({ ...answerFor('A'), news: undefined }, 'A')?.news).toEqual([])
+})
+
+test.each([
+  ['nothing', null],
+  ['a report that is not finished', { alert_id: 'A', status: 'GENERATING', report: null, news: [] }],
+  ['the report of another alert', answerFor('B')],
+  ['an unknown verdict', answerFor('A', { verification_status: 'TRUE' })],
+  ['a verdict that every object has', answerFor('A', { verification_status: 'toString' })],
+  ['a reason that is no text', answerFor('A', { fallback_reason: 7 })],
+  ['no label', answerFor('A', { label: undefined })],
+  ['no claims', answerFor('A', { claims: null })],
+  ['a claim without a text', answerFor('A', { claims: [{ citations: ['A'] }] })],
+  ['a claim without a source', answerFor('A', { claims: [{ text: 'It rose.', citations: [] }] })],
+  ['a source that is no text', answerFor('A', { claims: [{ text: 'It rose.', citations: [7] }] })],
+])('report3: %s is refused', (_, answer) => {
+  expect(readReport(answer, 'A')).toBeNull()
 })

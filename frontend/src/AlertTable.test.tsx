@@ -1,0 +1,124 @@
+// @vitest-environment happy-dom
+import { renderToStaticMarkup } from 'react-dom/server'
+import { expect, test } from 'vitest'
+import { AlertTable } from './AlertTable.tsx'
+import type { Alert } from './messages.ts'
+import { HOLDING, RAISED, SAMPLE_DAY, alertWith } from './testData.ts'
+import { type Language, TEXTS } from './texts.ts'
+
+/** The table as rows of cells. The two times of the first cell are separated by a space. */
+function open(alerts: Alert[], language: Language = 'en') {
+  const page = document.createElement('div')
+  page.innerHTML = renderToStaticMarkup(
+    <AlertTable alerts={alerts} selected={null} onSelect={() => {}} t={TEXTS[language]} />,
+  )
+  const cells = (row: Element) => [...row.children].map((cell) => cell.textContent)
+  const [head, ...rows] = [...page.querySelectorAll('tr')].map(cells)
+  return { head: head!, rows, page }
+}
+
+const HEAD = [
+  'TST ICT', 'Symbol', 'Side', 'Signal', 'Shares', 'Trade', 'Entry', 'Exit', 'Gross', 'Net', 'Report',
+]
+
+test('table1: the seven alerts of the sample day, as in the table of docs/PLAN.md', () => {
+  // The returns are the ones the server sends, the tests of the engine calculate them by hand.
+  // ICT is one hour behind TST: 09:15:10 - 1:00:00 = 08:15:10.
+  const table = open(SAMPLE_DAY)
+  expect(table.head).toEqual(HEAD)
+  expect(table.rows).toEqual([
+    ['09:15:10 08:15:10', '2330', 'BUY', 'Large print', '1,500', 'Sold', '1,060', '1,050', '-0.9434%', '-1.5081%', 'FALLBACK'],
+    ['09:45:07 08:45:07', '2317', 'BUY', 'Split order', '9,000', 'Sold', '186.5', '185', '-0.8043%', '-1.3698%', 'FALLBACK'],
+    ['10:20:00 09:20:00', '2330', 'SELL', 'Large print', '2,000', 'Not simulated', '', '', '', '', 'FALLBACK'],
+    ['11:05:18 10:05:18', '2317', 'SELL', 'Split order', '9,000', 'Not simulated', '', '', '', '', 'FALLBACK'],
+    ['11:40:00 10:40:00', '2317', 'BUY', 'Large print', '6,000', 'Sold', '189.5', '188.5', '-0.5277%', '-1.0948%', 'FALLBACK'],
+    ['12:30:09 11:30:09', '2330', 'BUY', 'Split order', '1,500', 'Sold', '1,080', '1,075', '-0.4630%', '-1.0304%', 'FALLBACK'],
+    ['13:25:00 12:25:00', '2330', 'BUY', 'Large print', '1,000', 'Sold', '1,085', '1,080', '-0.4608%', '-1.0283%', 'FALLBACK'],
+  ])
+})
+
+test('table2: a trade without a result shows nothing instead of zero', () => {
+  const [raised, holding] = open([RAISED, HOLDING]).rows
+  // Trade, entry, exit, gross, net, report
+  expect(raised!.slice(5)).toEqual(['Waiting to buy', '', '', '', '', 'Waiting for trade'])
+  expect(holding!.slice(5)).toEqual(['Holding', '1,060', '', '', '', 'Waiting for trade'])
+})
+
+test('table3: an alert that is no BUY says that it is not simulated', () => {
+  const nothing = { status: 'NOT_SIMULATED', entry_price: null, exit_price: null }
+  const none = { gross_return_pct: null, net_return_pct: null }
+  const { rows } = open([
+    alertWith({ side: 'SELL_AGGRESSIVE' }, { ...nothing, ...none }),
+    alertWith({ side: 'UNKNOWN' }, { ...nothing, ...none }),
+    alertWith({}, { ...nothing, ...none, status: 'NO_ENTRY' }),
+  ])
+  expect(rows.map((row) => [row[2], ...row.slice(5, 10)])).toEqual([
+    ['SELL', 'Not simulated', '', '', '', ''],
+    ['UNKNOWN', 'Not simulated', '', '', '', ''],
+    ['BUY', 'Not bought', '', '', '', ''], // raised so late that no tick was left to buy at
+  ])
+})
+
+test('table4: gains and losses differ by their sign, not only by color', () => {
+  const { rows } = open([
+    alertWith({}, { gross_return_pct: 0.9434, net_return_pct: 0.37 }),
+    alertWith({}, { gross_return_pct: 0.25, net_return_pct: -0.3209 }),
+    alertWith({}, { gross_return_pct: 0, net_return_pct: -0.5686 }),
+  ])
+  expect(rows.map((row) => row.slice(8, 10))).toEqual([
+    ['+0.9434%', '+0.3700%'],
+    ['+0.2500%', '-0.3209%'],
+    ['0.0000%', '-0.5686%'],
+  ])
+})
+
+test('table5: the page shows the numbers of the server and calculates none', () => {
+  // Buying at 100 and selling at 200 is +100%. The page must not know better.
+  const { rows } = open([
+    alertWith({}, { entry_price: 100, exit_price: 200, gross_return_pct: -1.5, net_return_pct: 3 }),
+  ])
+  expect(rows[0]!.slice(6, 10)).toEqual(['100', '200', '-1.5000%', '+3.0000%'])
+})
+
+test('table6: the report column says how far the report is', () => {
+  const states = [
+    ['WAITING_TRADE', null, 'Waiting for trade', 'Chờ lệnh xong'],
+    ['WAITING_REPORT', null, 'In the queue', 'Chờ đến lượt'],
+    ['GENERATING', null, 'Being written', 'Đang viết'],
+    ['FAILED', null, 'Failed', 'Bị lỗi'],
+    ['NO_REPORT', null, 'No report', 'Không có'],
+    ['DONE', 'VERIFIED', 'VERIFIED', 'VERIFIED'],
+    ['DONE', 'FALLBACK', 'FALLBACK', 'FALLBACK'],
+  ] as const
+  const alerts = states.map(([report_status, verification_status]) =>
+    alertWith({ report_status, verification_status }),
+  )
+  expect(open(alerts).rows.map((row) => row.at(-1))).toEqual(states.map((state) => state[2]))
+  expect(open(alerts, 'vi').rows.map((row) => row.at(-1))).toEqual(states.map((state) => state[3]))
+})
+
+test('table7: in Vietnamese the words change, the codes and numbers do not', () => {
+  const table = open([...SAMPLE_DAY.slice(1, 3), RAISED, HOLDING], 'vi')
+  expect(table.head).toEqual([
+    'TST ICT', 'Mã', 'Chiều', 'Tín hiệu', 'Khối lượng', 'Lệnh', 'Giá vào', 'Giá ra', 'Gross', 'Net', 'Báo cáo',
+  ])
+  expect(table.rows).toEqual([
+    ['09:45:07 08:45:07', '2317', 'BUY', 'Chia nhỏ', '9,000', 'Đã bán', '186.5', '185', '-0.8043%', '-1.3698%', 'FALLBACK'],
+    ['10:20:00 09:20:00', '2330', 'SELL', 'Lệnh lớn', '2,000', 'Không mô phỏng', '', '', '', '', 'FALLBACK'],
+    ['09:15:10 08:15:10', '2330', 'BUY', 'Lệnh lớn', '1,500', 'Chờ mua', '', '', '', '', 'Chờ lệnh xong'],
+    ['09:15:10 08:15:10', '2330', 'BUY', 'Lệnh lớn', '1,500', 'Đang giữ', '1,060', '', '', '', 'Chờ lệnh xong'],
+  ])
+})
+
+test('table8: every row can be opened with the keyboard and says which one it is', () => {
+  const { page } = open(SAMPLE_DAY.slice(0, 1))
+  const button = page.querySelector('td button')!
+  expect(button.getAttribute('aria-label')).toBe('Report of 2330 BUY 09:15:10 TST: FALLBACK')
+  expect(button.getAttribute('aria-pressed')).toBe('false')
+})
+
+test('table9: text of the server is shown as text, never run as HTML', () => {
+  const { rows, page } = open([alertWith({ symbol: '<img src=x onerror=alert(1)>' })])
+  expect(rows[0]![1]).toBe('<img src=x onerror=alert(1)>')
+  expect(page.querySelector('img')).toBeNull()
+})

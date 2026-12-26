@@ -67,10 +67,76 @@ const en = {
   },
 
   alerts: 'Alerts',
-  noAlerts: 'No alerts yet.',
-  alertsLater: 'The table of alerts will be shown here.',
+  noAlerts: {
+    start: 'No alerts yet. Choose a speed and start the replay.',
+    wait: 'No alerts yet. A new alert appears here by itself.',
+    none: 'No alerts were raised in this replay.',
+  },
+  columns: {
+    symbol: 'Symbol',
+    side: 'Side',
+    signal: 'Signal',
+    shares: 'Shares',
+    trade: 'Trade',
+    entry: 'Entry',
+    exit: 'Exit',
+  },
+  rules: { LARGE_PRINT: 'Large print', SPLIT_ORDER: 'Split order' },
+  trade: {
+    PENDING_ENTRY: 'Waiting to buy',
+    OPEN: 'Holding',
+    CLOSED: 'Sold',
+    NO_ENTRY: 'Not bought',
+    NOT_SIMULATED: 'Not simulated',
+  },
+  returns:
+    'All trades are simulated, and only for BUY alerts. Gross: the change of the price alone.' +
+    ' Net: what is left after commission, tax and slippage.',
+
   report: 'Report',
-  reportLater: 'The report of an alert will be shown here.',
+  reportOf: (alert: string) => `Report of ${alert}`,
+  reportStatus: {
+    WAITING_TRADE: 'Waiting for trade',
+    WAITING_REPORT: 'In the queue',
+    GENERATING: 'Being written',
+    DONE: 'Finished',
+    FAILED: 'Failed',
+    NO_REPORT: 'No report',
+  },
+  reportMeaning: {
+    WAITING_TRADE:
+      'The simulated trade is not finished yet. The report is written as soon as it is.',
+    WAITING_REPORT:
+      'The report is waiting for its turn. Reports are written one after the other.',
+    GENERATING: 'The report is being written. It appears here by itself.',
+    FAILED:
+      'The report could not be written. The log of the server says why.' +
+      ' A new replay writes it again.',
+    NO_REPORT:
+      'There is no report for this alert. The replay stopped before the trade was finished.',
+  },
+  chooseAlert: 'Choose an alert in the table to read its report.',
+  loading: 'Loading the report…',
+  loadingFailed: 'The report could not be loaded.',
+  tryAgain: 'Try again',
+
+  verified:
+    'Every number in this report was compared with the data. This does not mean that the' +
+    ' assessment is right or that the stock is worth buying.',
+  fallback: 'This report was filled in from a fixed template, not written by AI.',
+  fallbackReasons: {
+    NO_PROVIDER: 'No AI service is chosen in the settings.',
+    NO_API_KEY: 'The API key of the AI service is missing.',
+    NO_MODEL: 'No AI model is chosen in the settings.',
+    LLM_TIMEOUT: 'The AI did not answer in time.',
+    LLM_ERROR: 'The request to the AI failed, or its answer could not be used.',
+    VERIFICATION_FAILED: 'The text of the AI failed the check twice, so it was not used.',
+  },
+  unknownReason: 'The reason is not known to this page.',
+  onlyEnglish: 'The report is in English only.', // shown on the other pages, not on this one
+  source: 'Source',
+  citedNews: 'Cited news',
+  noTitle: 'The title is not available.',
 }
 
 export type Texts = typeof en
@@ -142,10 +208,74 @@ const vi: Texts = {
   },
 
   alerts: 'Alert',
-  noAlerts: 'Chưa có alert nào.',
-  alertsLater: 'Bảng alert sẽ hiện ở đây.',
+  noAlerts: {
+    start: 'Chưa có alert nào. Hãy chọn tốc độ rồi chạy replay.',
+    wait: 'Chưa có alert nào. Khi có alert mới, trang sẽ tự hiện ở đây.',
+    none: 'Replay này không có alert nào.',
+  },
+  columns: {
+    symbol: 'Mã',
+    side: 'Chiều',
+    signal: 'Tín hiệu',
+    shares: 'Khối lượng',
+    trade: 'Lệnh',
+    entry: 'Giá vào',
+    exit: 'Giá ra',
+  },
+  rules: { LARGE_PRINT: 'Lệnh lớn', SPLIT_ORDER: 'Chia nhỏ' },
+  trade: {
+    PENDING_ENTRY: 'Chờ mua',
+    OPEN: 'Đang giữ',
+    CLOSED: 'Đã bán',
+    NO_ENTRY: 'Không mua được',
+    NOT_SIMULATED: 'Không mô phỏng',
+  },
+  returns:
+    'Mọi lệnh đều là mô phỏng, và chỉ mô phỏng alert BUY. Gross: chỉ tính chênh lệch giá.' +
+    ' Net: phần còn lại sau phí giao dịch, thuế và trượt giá.',
+
   report: 'Báo cáo',
-  reportLater: 'Báo cáo của alert sẽ hiện ở đây.',
+  reportOf: (alert) => `Báo cáo của ${alert}`,
+  reportStatus: {
+    WAITING_TRADE: 'Chờ lệnh xong',
+    WAITING_REPORT: 'Chờ đến lượt',
+    GENERATING: 'Đang viết',
+    DONE: 'Đã xong',
+    FAILED: 'Bị lỗi',
+    NO_REPORT: 'Không có',
+  },
+  reportMeaning: {
+    WAITING_TRADE: 'Lệnh mô phỏng chưa kết thúc. Khi lệnh kết thúc, báo cáo sẽ được viết.',
+    WAITING_REPORT: 'Báo cáo đang chờ đến lượt. Các báo cáo được viết lần lượt từng cái.',
+    GENERATING: 'Báo cáo đang được viết. Viết xong, báo cáo sẽ tự hiện ở đây.',
+    FAILED:
+      'Không viết được báo cáo. Xem lý do trong log của server.' +
+      ' Chạy lại replay thì báo cáo sẽ được viết lại.',
+    NO_REPORT: 'Alert này không có báo cáo. Replay đã dừng trước khi lệnh kết thúc.',
+  },
+  chooseAlert: 'Hãy chọn một alert trong bảng để đọc báo cáo.',
+  loading: 'Đang tải báo cáo…',
+  loadingFailed: 'Không tải được báo cáo.',
+  tryAgain: 'Thử lại',
+
+  verified:
+    'Mọi con số trong báo cáo đã được đối chiếu với dữ liệu. Điều này không có nghĩa là nhận' +
+    ' định đúng hay cổ phiếu đáng mua.',
+  fallback: 'Báo cáo này điền theo mẫu có sẵn, không phải do AI viết.',
+  fallbackReasons: {
+    NO_PROVIDER: 'Chưa chọn dịch vụ AI nào trong phần cài đặt.',
+    NO_API_KEY: 'Thiếu API key của dịch vụ AI.',
+    NO_MODEL: 'Chưa chọn model AI trong phần cài đặt.',
+    LLM_TIMEOUT: 'AI không trả lời kịp thời gian cho phép.',
+    LLM_ERROR: 'Gọi AI bị lỗi, hoặc câu trả lời của AI không dùng được.',
+    VERIFICATION_FAILED:
+      'Bản do AI viết không qua được bước kiểm tra cả hai lần, nên không được dùng.',
+  },
+  unknownReason: 'Trang này chưa biết lý do.',
+  onlyEnglish: 'Nội dung báo cáo chỉ có tiếng Anh.',
+  source: 'Nguồn',
+  citedNews: 'Tin được trích dẫn',
+  noTitle: 'Không có tiêu đề của tin này.',
 }
 
 /**

@@ -16,8 +16,53 @@ export interface Replay {
   error: string | null
 }
 
+const SIDES = ['BUY_AGGRESSIVE', 'SELL_AGGRESSIVE', 'UNKNOWN'] as const
+const RULES = ['LARGE_PRINT', 'SPLIT_ORDER'] as const
+const TRADES = ['PENDING_ENTRY', 'OPEN', 'CLOSED', 'NO_ENTRY', 'NOT_SIMULATED'] as const
+const REPORTS = [
+  'WAITING_TRADE',
+  'WAITING_REPORT',
+  'GENERATING',
+  'DONE',
+  'FAILED',
+  'NO_REPORT',
+] as const
+const VERDICTS = ['VERIFIED', 'FALLBACK'] as const
+
+export type Verdict = (typeof VERDICTS)[number]
+
+/** One row of the table. The server sends more than the page uses. */
 export interface Alert {
   alert_id: string
+  symbol: string
+  side: (typeof SIDES)[number]
+  rule_type: (typeof RULES)[number]
+  timestamp_tst: string
+  signal: { volume_shares: number }
+  simulation: {
+    status: (typeof TRADES)[number]
+    entry_price: number | null
+    exit_price: number | null
+    gross_return_pct: number | null
+    net_return_pct: number | null
+  }
+  report_status: (typeof REPORTS)[number]
+  verification_status: Verdict | null // null unless the report is DONE
+}
+
+export interface CitedNews {
+  id: string
+  timestamp_tst: string
+  headline: string
+}
+
+/** A finished report with the news that it cites. */
+export interface Report {
+  verification_status: Verdict
+  fallback_reason: string | null
+  label: string
+  claims: { text: string; citations: string[] }[]
+  news: CitedNews[]
 }
 
 /** One message of /ws/alerts. The seq grows with every change on the server. */
@@ -53,6 +98,25 @@ export function readList(list: unknown): List | null {
   return { seq: list.seq, replay: list.replay, alerts: list.alerts.filter(isAlert) }
 }
 
+/** The answer of GET /alerts/{alert_id}/report, or null if there is no usable report in it. */
+export function readReport(answer: unknown, alertId: string): Report | null {
+  if (!isObject(answer) || !isObject(answer.report)) return null
+  const { alert_id, verification_status, fallback_reason, label, claims } = answer.report
+  if (
+    alert_id !== alertId ||
+    !isOneOf(VERDICTS, verification_status) ||
+    !(fallback_reason === null || typeof fallback_reason === 'string') ||
+    typeof label !== 'string' ||
+    !Array.isArray(claims) ||
+    !claims.every(isClaim)
+  ) {
+    return null
+  }
+  // A title is only a help for the reader. The report is worth showing without it.
+  const news = Array.isArray(answer.news) ? answer.news.filter(isNews) : []
+  return { verification_status, fallback_reason, label, claims, news }
+}
+
 function parse(text: unknown): unknown {
   if (typeof text !== 'string') return null
   try {
@@ -65,7 +129,7 @@ function parse(text: unknown): unknown {
 function isReplay(data: unknown): data is Replay {
   return (
     isObject(data) &&
-    STATUSES.includes(data.status as Status) &&
+    isOneOf(STATUSES, data.status) &&
     (data.speed === null || typeof data.speed === 'number') &&
     (data.session_time_tst === null || isTime(data.session_time_tst)) &&
     isCount(data.clean_ticks) &&
@@ -77,7 +141,54 @@ function isReplay(data: unknown): data is Replay {
 }
 
 function isAlert(data: unknown): data is Alert {
-  return isObject(data) && typeof data.alert_id === 'string' && data.alert_id !== ''
+  return (
+    isObject(data) &&
+    typeof data.alert_id === 'string' &&
+    data.alert_id !== '' &&
+    typeof data.symbol === 'string' &&
+    isOneOf(SIDES, data.side) &&
+    isOneOf(RULES, data.rule_type) &&
+    isTime(data.timestamp_tst) &&
+    isObject(data.signal) &&
+    typeof data.signal.volume_shares === 'number' &&
+    isObject(data.simulation) &&
+    isOneOf(TRADES, data.simulation.status) &&
+    isNumberOrNull(data.simulation.entry_price) &&
+    isNumberOrNull(data.simulation.exit_price) &&
+    isNumberOrNull(data.simulation.gross_return_pct) &&
+    isNumberOrNull(data.simulation.net_return_pct) &&
+    isOneOf(REPORTS, data.report_status) &&
+    (data.report_status === 'DONE'
+      ? isOneOf(VERDICTS, data.verification_status)
+      : data.verification_status === null)
+  )
+}
+
+function isClaim(claim: unknown): claim is Report['claims'][number] {
+  return (
+    isObject(claim) &&
+    typeof claim.text === 'string' &&
+    Array.isArray(claim.citations) &&
+    claim.citations.length > 0 &&
+    claim.citations.every((source) => typeof source === 'string')
+  )
+}
+
+function isNews(news: unknown): news is CitedNews {
+  return (
+    isObject(news) &&
+    typeof news.id === 'string' &&
+    typeof news.headline === 'string' &&
+    isTime(news.timestamp_tst)
+  )
+}
+
+function isOneOf<T extends string>(values: readonly T[], value: unknown): value is T {
+  return values.includes(value as T)
+}
+
+function isNumberOrNull(value: unknown): value is number | null {
+  return value === null || typeof value === 'number'
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

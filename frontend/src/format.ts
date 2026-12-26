@@ -42,6 +42,13 @@ const TRADING_DAY = {
 }
 
 const COUNT = new Intl.NumberFormat('en-US')
+// Prices and returns are never rounded here: the page shows what the server sends.
+const PRICE = new Intl.NumberFormat('en-US', { maximumFractionDigits: 20 })
+const PERCENT = new Intl.NumberFormat('en-US', {
+  signDisplay: 'exceptZero',
+  minimumFractionDigits: 4, // the server rounds to 4, so the points stand below each other
+  maximumFractionDigits: 20,
+})
 
 export function formatClock(time: string | null, zone: Zone): string {
   return time === null ? '--:--:--' : CLOCKS[zone].format(new Date(time))
@@ -53,6 +60,15 @@ export function formatDate(time: string | null, language: Language): string {
 
 export function formatCount(count: number): string {
   return COUNT.format(count)
+}
+
+export function formatPrice(price: number): string {
+  return PRICE.format(price)
+}
+
+/** A return that already is in percent, always with its sign. */
+export function formatPercent(percent: number): string {
+  return `${PERCENT.format(percent)}%`
 }
 
 /** The speed somebody typed, or null if it is not a plain number above 0. */

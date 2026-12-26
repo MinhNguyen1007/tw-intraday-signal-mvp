@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Feed } from './feed.ts'
+import { alertNamed } from './testData.ts'
 
 // A server that does nothing by itself. Each test decides what it answers, and when.
 class FakeSocket extends EventTarget {
@@ -77,7 +78,7 @@ const replay = (changes = {}) => ({
   error: null,
   ...changes,
 })
-const alert = (id: string, report_status = 'WAITING_TRADE') => ({ alert_id: id, report_status })
+const alert = alertNamed
 const list = (seq: number, alerts: unknown[] = [], changes = {}) => ({
   seq,
   replay: replay(changes),

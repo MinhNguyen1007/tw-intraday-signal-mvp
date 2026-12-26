@@ -2,6 +2,7 @@ import type { View } from './feed.ts'
 import { type Zone, formatClock, formatCount, formatDate } from './format.ts'
 import type { Replay } from './messages.ts'
 import { ReplayControl } from './ReplayControl.tsx'
+import { Results } from './Results.tsx'
 import { type Language, LANGUAGES, TEXTS, type Texts } from './texts.ts'
 
 interface Props {
@@ -11,7 +12,8 @@ interface Props {
 }
 
 /** The whole page. It shows what the server says and calculates nothing. */
-export function Dashboard({ view: { connection, replay, alerts }, language, onLanguage }: Props) {
+export function Dashboard({ view, language, onLanguage }: Props) {
+  const { connection, replay } = view
   const t = TEXTS[language]
   const time = replay?.session_time_tst ?? null
   return (
@@ -69,18 +71,7 @@ export function Dashboard({ view: { connection, replay, alerts }, language, onLa
         <ReplayControl replay={replay} live={connection === 'LIVE'} t={t} />
         <Counts replay={replay} t={t} />
 
-        <div className="results">
-          <section className="panel">
-            <h2>
-              {t.alerts} <span className="badge">{formatCount(alerts.length)}</span>
-            </h2>
-            <p className="empty">{alerts.length === 0 ? t.noAlerts : t.alertsLater}</p>
-          </section>
-          <section className="panel">
-            <h2>{t.report}</h2>
-            <p className="empty">{t.reportLater}</p>
-          </section>
-        </div>
+        <Results view={view} language={language} />
       </main>
     </>
   )

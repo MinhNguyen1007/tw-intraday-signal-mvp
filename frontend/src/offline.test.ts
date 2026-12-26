@@ -17,3 +17,10 @@ test('offline1: no font, script or picture comes from the internet', () => {
     expect(rest, name).not.toMatch(/https?:\/\/|(src|href)="\/\/|url\(['"]?\/\/|@import/)
   }
 })
+
+test('safe1: nothing on the page is ever inserted as HTML', () => {
+  // React turns every text into plain text. These are the ways around it.
+  for (const [name, text] of Object.entries(FILES)) {
+    expect(text, name).not.toMatch(/dangerouslySetInnerHTML|innerHTML|outerHTML|insertAdjacentHTML/)
+  }
+})

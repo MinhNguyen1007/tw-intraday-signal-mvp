@@ -1,0 +1,129 @@
+// Alerts and reports for the tests, as the real server sends them for data/ticks.csv.
+
+import type { Alert } from './messages.ts'
+
+/** Checks the type, and allows what the server sends but the page does not use. */
+const sent = <T extends Alert>(alert: T): T => alert
+
+/** The first alert of the day, sold and with a report. */
+export const FIRST = sent({
+  alert_id: '2330-20261223T091510-LARGE-BUY-133',
+  symbol: '2330',
+  side: 'BUY_AGGRESSIVE',
+  rule_type: 'LARGE_PRINT',
+  timestamp_tst: '2026-12-23T09:15:10+08:00',
+  signal: { last_price: 1055, volume_shares: 1500, notional_twd: 1582500, print_count: 1 },
+  simulation: {
+    status: 'CLOSED',
+    entry_time_tst: '2026-12-23T09:15:12+08:00',
+    entry_price: 1060,
+    exit_time_tst: '2026-12-23T09:30:22+08:00',
+    exit_price: 1050,
+    exit_reason: 'HOLD_ELAPSED',
+    gross_return_pct: -0.9434,
+    net_return_pct: -1.5081,
+  },
+  params: { hold_minutes: 15, slippage_bps: 5 },
+  report_status: 'DONE',
+  verification_status: 'FALLBACK',
+})
+
+/** The first alert with some changes. Those of `simulation` go into the simulation. */
+export function alertWith(changes: object = {}, simulation: object = {}): Alert {
+  return { ...FIRST, ...changes, simulation: { ...FIRST.simulation, ...simulation } }
+}
+
+const NOTHING = {
+  entry_time_tst: null,
+  entry_price: null,
+  exit_time_tst: null,
+  exit_price: null,
+  exit_reason: null,
+  gross_return_pct: null,
+  net_return_pct: null,
+}
+const UNFINISHED = { report_status: 'WAITING_TRADE', verification_status: null }
+
+/** The life of the first alert, one step after the other. */
+export const RAISED = alertWith(UNFINISHED, { ...NOTHING, status: 'PENDING_ENTRY' })
+export const HOLDING = alertWith(UNFINISHED, {
+  ...NOTHING,
+  status: 'OPEN',
+  entry_time_tst: '2026-12-23T09:15:12+08:00',
+  entry_price: 1060,
+})
+export const SOLD = alertWith({ ...UNFINISHED, report_status: 'WAITING_REPORT' })
+export const WRITING = alertWith({ ...UNFINISHED, report_status: 'GENERATING' })
+
+/** An alert that is only told apart by its id. */
+export const alertNamed = (alert_id: string, report_status = 'WAITING_TRADE') =>
+  alertWith({
+    alert_id,
+    report_status,
+    verification_status: report_status === 'DONE' ? 'VERIFIED' : null,
+  })
+
+function sample(
+  alert_id: string,
+  time: string,
+  volume_shares: number,
+  trade: [entry: number, exit: number, gross: number, net: number] | null,
+): Alert {
+  const [symbol, , rule, side] = alert_id.split('-')
+  const [entry_price, exit_price, gross_return_pct, net_return_pct] = trade ?? []
+  return alertWith(
+    {
+      alert_id,
+      symbol,
+      side: `${side}_AGGRESSIVE`,
+      rule_type: rule === 'LARGE' ? 'LARGE_PRINT' : 'SPLIT_ORDER',
+      timestamp_tst: `2026-12-23T${time}+08:00`,
+      signal: { ...FIRST.signal, volume_shares },
+    },
+    trade
+      ? { entry_price, exit_price, gross_return_pct, net_return_pct }
+      : { ...NOTHING, status: 'NOT_SIMULATED' },
+  )
+}
+
+/** All seven alerts of the day. JSON has no -0.4630, so the server sends -0.463. */
+export const SAMPLE_DAY: Alert[] = [
+  sample('2330-20261223T091510-LARGE-BUY-133', '09:15:10', 1500, [1060, 1050, -0.9434, -1.5081]),
+  sample('2317-20261223T094507-SPLIT-BUY-391', '09:45:07', 9000, [186.5, 185, -0.8043, -1.3698]),
+  sample('2330-20261223T102000-LARGE-SELL-690', '10:20:00', 2000, null),
+  sample('2317-20261223T110518-SPLIT-SELL-1081', '11:05:18', 9000, null),
+  sample('2317-20261223T114000-LARGE-BUY-1378', '11:40:00', 6000, [189.5, 188.5, -0.5277, -1.0948]),
+  sample('2330-20261223T123009-SPLIT-BUY-1808', '12:30:09', 1500, [1080, 1075, -0.463, -1.0304]),
+  sample('2330-20261223T132500-LARGE-BUY-2277', '13:25:00', 1000, [1085, 1080, -0.4608, -1.0283]),
+]
+
+const TRADE = 'The simulated trade bought at 1,060 TWD at 09:15:12 TST.'
+
+/** What GET /alerts/{alert_id}/report answers. */
+export function answerFor(alert_id: string, changes: object = {}, news?: unknown[]) {
+  return {
+    alert_id,
+    status: 'DONE',
+    report: {
+      alert_id,
+      verification_status: 'VERIFIED',
+      fallback_reason: null,
+      provider: 'gemini',
+      attempts: 1,
+      label: 'Internal simulated research note, not trading advice.',
+      claims: [
+        { text: TRADE, fields: ['simulation.entry_price'], citations: [alert_id] },
+        { text: 'A desk noted steady early bids.', fields: [], citations: ['N02'] },
+      ],
+      markdown: '# Research note: 2330',
+      ...changes,
+    },
+    news: news ?? [
+      {
+        id: 'N02',
+        timestamp_tst: '2026-12-23T09:10:00+08:00',
+        headline: '[Mock] Institutional desk notes steady early bids in foundry bellwether',
+      },
+    ],
+  }
+}

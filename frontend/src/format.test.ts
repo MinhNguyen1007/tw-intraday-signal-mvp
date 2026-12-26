@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { formatClock, formatCount, formatDate, parseSpeed } from './format.ts'
+import {
+  formatClock,
+  formatCount,
+  formatDate,
+  formatPercent,
+  formatPrice,
+  parseSpeed,
+} from './format.ts'
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -100,4 +107,26 @@ test.each([
   '.',
 ])('speed2: %j is refused before anything is sent', (text) => {
   expect(parseSpeed(text)).toBeNull()
+})
+
+test.each([
+  [1060, '1,060'],
+  [186.5, '186.5'],
+  [48.05, '48.05'],
+  [1234.5678, '1,234.5678'], // never rounded: the page shows what the server sends
+])('price1: %d is written %s', (price, text) => {
+  expect(formatPrice(price)).toBe(text)
+})
+
+test.each([
+  [-1.5081, '-1.5081%'],
+  [-0.463, '-0.4630%'], // always four decimals, so that the points stand below each other
+  [0.37, '+0.3700%'],
+  [12, '+12.0000%'],
+  [0, '0.0000%'],
+  [-0, '0.0000%'],
+  [-1234.5, '-1,234.5000%'],
+  [0.00001, '+0.00001%'], // more decimals than usual are not hidden
+])('percent1: %d is written %s', (percent, text) => {
+  expect(formatPercent(percent)).toBe(text)
 })

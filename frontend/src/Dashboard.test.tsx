@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { Dashboard } from './Dashboard.tsx'
 import type { View } from './feed.ts'
 import type { Replay } from './messages.ts'
+import { alertNamed } from './testData.ts'
 import type { Language } from './texts.ts'
 
 afterEach(() => {
@@ -57,7 +58,7 @@ function open(view: Partial<View>, Page = Dashboard, language: Language = 'en') 
 }
 
 const alerts = (count: number) =>
-  Array.from({ length: count }, (_, i) => ({ alert_id: `ALERT-${i}` }))
+  Array.from({ length: count }, (_, i) => alertNamed(`ALERT-${i}`))
 
 test('page1: before the server has answered', () => {
   const page = open({ connection: 'CONNECTING', replay: null })
