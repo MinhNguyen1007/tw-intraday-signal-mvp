@@ -201,7 +201,7 @@ test('note1: the page always says that the data is simulated and that this is no
   ]
   for (const view of views) {
     const { text } = open(view)
-    expect(text).toContain('Internal research · Simulated data')
+    expect(text).toContain('Internal research · Simulated data · Not trading advice')
     // Also while no report is open: the assignment wants it, so it is never hidden.
     expect(text).toContain('Report Internal simulated research note, not trading advice.')
   }
@@ -226,7 +226,7 @@ test('viet1: the end of the sample day', () => {
   expect(text).toContain('Tick gắn cờ 2')
   expect(text).toContain('Alert bị chặn 1')
   expect(text).toContain('Alert 7')
-  expect(text).toContain('Nghiên cứu nội bộ · Dữ liệu mô phỏng')
+  expect(text).toContain('Nghiên cứu nội bộ · Dữ liệu mô phỏng · Không phải khuyến nghị giao dịch')
 })
 
 test('viet2: every status has its name, and a reason only if something went wrong', () => {

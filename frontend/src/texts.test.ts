@@ -45,9 +45,9 @@ test('text3: the words of the trade are not translated', () => {
   }
 })
 
-test('text4: both languages say that the data is simulated', () => {
-  expect(TEXTS.en.notice).toBe('Internal research · Simulated data')
-  expect(TEXTS.vi.notice).toBe('Nghiên cứu nội bộ · Dữ liệu mô phỏng')
+test('text4: both languages say that the data is simulated and that this is no advice', () => {
+  expect(TEXTS.en.notice).toBe('Internal research · Simulated data · Not trading advice')
+  expect(TEXTS.vi.notice).toBe('Nghiên cứu nội bộ · Dữ liệu mô phỏng · Không phải khuyến nghị giao dịch')
 })
 
 test('text5: no problem shows a code or the words of a program', () => {

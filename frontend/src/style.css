@@ -65,7 +65,7 @@ h2 {
 /* One row, so that the table below has room for a whole day of alerts. */
 .band .wide {
   display: grid;
-  grid-template: 'title clocks tools' auto / fit-content(280px) 1fr auto;
+  grid-template: 'title clocks tools' auto / fit-content(320px) 1fr auto;
   align-items: center;
   gap: 14px 36px;
 }
@@ -80,6 +80,9 @@ h2 {
 
 .title p {
   color: var(--band-soft);
+  font-size: 0.87rem;
+  line-height: 1.3;
+  text-wrap: balance; /* two lines of about the same length, never a single word left over */
 }
 
 .connection {

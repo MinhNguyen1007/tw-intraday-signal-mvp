@@ -15,7 +15,7 @@ const en = {
   name: 'English',
   language: 'Language',
   title: 'Taiwan Intraday Signal Replay',
-  notice: 'Internal research · Simulated data',
+  notice: 'Internal research · Simulated data · Not trading advice',
 
   connection: { CONNECTING: 'Connecting…', LIVE: 'Connected', RECONNECTING: 'Reconnecting…' },
   lost: 'Connection lost. Time and figures may be out of date. Check the server.',
@@ -144,7 +144,7 @@ const vi: Texts = {
   name: 'Tiếng Việt',
   language: 'Ngôn ngữ',
   title: 'Replay tín hiệu trong ngày trên thị trường Đài Loan',
-  notice: 'Nghiên cứu nội bộ · Dữ liệu mô phỏng',
+  notice: 'Nghiên cứu nội bộ · Dữ liệu mô phỏng · Không phải khuyến nghị giao dịch',
 
   connection: {
     CONNECTING: 'Đang kết nối…',
