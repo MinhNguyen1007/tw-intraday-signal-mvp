@@ -27,14 +27,14 @@ docker compose up --build
 ```
 
 1. When the log says `Application startup complete`, open http://127.0.0.1:8000/.
-2. Choose **600x** and press **Start replay**. It takes 27 seconds, or 4.5 minutes at 60x.
+2. Choose **600x** and press **Start replay**. It takes about half a minute, or 4.5 minutes at 60x.
 3. Click an alert to read its report.
 
 The result is the same every time:
 
 | Clean ticks | Dirty ticks | Flagged ticks | Suppressed alerts | Alerts |
-|---|---|---|---|---|
-| 2,308 | 8 | 2 | 1 | 7 |
+| ----------- | ----------- | ------------- | ----------------- | ------ |
+| 2,308       | 8           | 2             | 1                 | 7      |
 
 Without a `.env` file, every report is marked `FALLBACK`: a template that Python fills in. The
 Telegram column says `Mock`: the messages are written to `logs/bot_alerts.jsonl`, not sent. The
@@ -46,10 +46,12 @@ Ctrl+C stops the server. The results stay in a Docker volume until you delete it
 docker compose down -v
 ```
 
+This does not delete `logs/bot_alerts.jsonl`, which grows with every replay.
+
 If port 8000 is taken, choose another one and open that port instead:
 
 ```powershell
-# Windows (PowerShell)
+# Windows (PowerShell), stays set until you close the window
 $env:APP_PORT = "8080"; docker compose up --build
 ```
 
@@ -94,7 +96,8 @@ TELEGRAM_CHAT_ID=your-chat-id
 ```
 
 **Thresholds and costs** are in `config.json`. After a change, run `docker compose up --build`
-again. Without Docker, restart the server.
+again. Without Docker, restart the server. `split_window_sec`, `alert_cooldown_sec` and
+`hold_minutes` must be whole numbers.
 
 ### Run without Docker
 
@@ -118,7 +121,11 @@ npm --prefix frontend run build
 .venv/bin/python -m uvicorn app.api:app --timeout-graceful-shutdown 3
 ```
 
-This version keeps its database in `var/app.db`. Delete that file to start from zero.
+Then open http://127.0.0.1:8000/. This version keeps its database in `var/app.db`. To start from
+zero, stop the server and delete that file.
+
+To try your LLM settings without a replay, run `.venv\Scripts\python -m app.try_llm` (Linux, Mac:
+`.venv/bin/python -m app.try_llm`). It writes one report and prints it.
 
 ## How it works
 
@@ -137,9 +144,9 @@ flowchart LR
   cooldown and simulates the trades. It gets one tick at a time, so it cannot see the future.
 - **Report** (`app/report.py`, LangGraph): keeps only news about the same stock that was
   published by the time of the alert, and lets the LLM write a draft.
-- **Check** (`app/verifier.py`): compares every number with the alert (±0.01) and every cited
-  source with the allowed ones. A wrong draft is rewritten once. If that fails too, or the LLM
-  does not answer, the report is a `FALLBACK` and says why.
+- **Check** (`app/verifier.py`): compares the numbers in every sentence with the alert (±0.01) and
+  every cited source with the allowed ones. A wrong draft is rewritten once. If that fails too, or
+  the LLM does not answer, the report is a `FALLBACK` and says why.
 - **Replay** (`app/replay.py`): reports and Telegram messages wait in their own queues, so a slow
   LLM never holds up the replay.
 
@@ -167,12 +174,12 @@ net      = received / paid - 1
 
 ## API
 
-| Endpoint | What it does |
-|---|---|
-| `POST /replay/start` | Starts a replay. Body: `{"speed": 600}`, or nothing for 60x. Answers 409 while one is running |
-| `GET /alerts` | State of the replay, tick counts and all alerts so far |
-| `GET /alerts/{alert_id}/report` | The report, its `verification_status` and the cited news |
-| `WS /ws/alerts` | Sends every new alert and every change of a trade, report or message |
+| Endpoint                          | What it does                                                                                    |
+| --------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `POST /replay/start`            | Starts a replay. Body: `{"speed": 600}`, or nothing for 60x. Answers 409 while one is running |
+| `GET /alerts`                   | State of the replay, tick counts and all alerts so far                                          |
+| `GET /alerts/{alert_id}/report` | The report, its `verification_status` and the cited news                                      |
+| `WS /ws/alerts`                 | Sends every new alert and every change of a trade, report or message                            |
 
 ```powershell
 # Windows (PowerShell)
@@ -184,7 +191,7 @@ Invoke-RestMethod -Method Post http://127.0.0.1:8000/replay/start -ContentType "
 curl -X POST http://127.0.0.1:8000/replay/start -H "Content-Type: application/json" -d '{"speed": 600}'
 ```
 
-http://127.0.0.1:8000/docs lists the endpoints and lets you try them.
+http://127.0.0.1:8000/docs lists the three HTTP endpoints and lets you try them.
 
 ## Tests
 
@@ -203,16 +210,16 @@ npm --prefix frontend test
 npm --prefix frontend test
 ```
 
-There are 1,055 Python tests and 310 tests of the dashboard. The five groups that the task asks
-for:
+There are 1,055 Python tests, which take one to two minutes, and 310 tests of the dashboard. The
+five groups that the task asks for:
 
-| Group | File |
-|---|---|
-| Dirty ticks and ticks outside the session | `tests/test_engine.py`, parts A and B |
-| Split orders in a sliding window, cooldown | `tests/test_engine.py`, parts H and I |
-| Buying at the next tick, gross and net against hand calculations | `tests/test_engine.py`, parts K and M |
-| Blocking news from the future | `tests/test_report.py`, part news; `tests/test_verifier.py`, part W |
-| Catching a changed number in an LLM draft | `tests/test_verifier.py`, part P; `tests/test_report.py`, part try |
+| Group                                                            | File                                                                    |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Dirty ticks and ticks outside the session                        | `tests/test_engine.py`, parts A and B                                 |
+| Split orders in a sliding window, cooldown                       | `tests/test_engine.py`, parts H and I                                 |
+| Buying at the next tick, gross and net against hand calculations | `tests/test_engine.py`, parts K and M                                 |
+| Blocking news from the future                                    | `tests/test_report.py`, part news; `tests/test_verifier.py`, part W |
+| Catching a changed number in an LLM draft                        | `tests/test_verifier.py`, part P; `tests/test_report.py`, part try  |
 
 ## Assumptions and limitations
 
@@ -224,12 +231,15 @@ for:
 - Prices more than 10% away from the previous close are counted as flagged and not used.
 - Every trade is sold before 13:30:00, so the one from 13:25:00 is held for less than 15 minutes.
   A tick at exactly 13:30:00 is valid but is not used to sell.
-- `data/ticks.csv` must contain one trading day.
+- `data/ticks.csv` must contain one trading day, sorted by time.
 
 **Reports**
 
-- The check compares numbers and sources. It does not understand the meaning of a sentence, and it
-  does not notice when a report leaves a number out.
+- The check compares numbers and sources. It does not understand the meaning of a sentence, so
+  advice without a number can pass, although the prompt forbids it.
+- It does not notice when a report leaves a number out.
+- A number equal to the stock symbol is always read as the symbol. In a report about 2330, the
+  sentence "bought at 2330" is not caught.
 - The LLM names the field behind each number. If it names the wrong field and copies that field's
   value, the mistake can pass, for example a selling price described as the purchase price.
 - Gemini is sometimes overloaded, and the report is then a `FALLBACK`. In the last full run, 5 of 8
@@ -240,7 +250,8 @@ for:
 **Running it**
 
 - The titles of cited news come from the current `data/news.json`, not from the time of the report.
-- `/ws/alerts` does not check who connects, so the port is open on 127.0.0.1 only.
+- The server does not check who connects, so the port is open on 127.0.0.1 only. Another website in
+  the same browser can still read `/ws/alerts` and start a replay.
 - There is no button to stop a replay.
 - If the server stops during a replay, open trades keep saying `Holding` until the next replay.
 - If it is unclear whether a Telegram message arrived, it is marked `Failed` and not sent again.
