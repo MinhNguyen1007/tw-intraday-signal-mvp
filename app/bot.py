@@ -78,13 +78,15 @@ def build_message(alert: dict) -> dict:
     raised_at = datetime.fromisoformat(alert["timestamp_tst"])
     # A symbol comes from ticks.csv and may contain anything, also what looks like a tag.
     symbol, alert_id = (html.escape(alert[name], quote=False) for name in ("symbol", "alert_id"))
+    # Short lines, so that a phone does not have to break them.
     lines = [
-        f"<b>{symbol} {side} - {RULES[alert['rule_type']]}</b>",
-        f"Last price: {signal['last_price']:,} TWD",
-        f"Volume: {signal['volume_shares']:,} shares",
-        f"Time: {raised_at:%Y-%m-%d %H:%M:%S} TST ({raised_at.astimezone(ICT):%H:%M:%S} ICT)",
-        f"Alert: <code>{alert_id}</code>",
-        "<i>simulated, not trading advice</i>",
+        f"<b>{symbol} {side} · {RULES[alert['rule_type']]}</b>",
+        f"{signal['volume_shares']:,} shares · last {signal['last_price']:,} TWD",
+        f"Notional: {signal['notional_twd']:,} TWD",
+        f"{raised_at:%Y-%m-%d %H:%M:%S} TST",
+        f"{raised_at.astimezone(ICT):%H:%M:%S} ICT",
+        f"<code>{alert_id}</code>",
+        "<i>Simulated data · Not trading advice</i>",
     ]
     return {"text": "\n".join(lines), "parse_mode": "HTML"}
 

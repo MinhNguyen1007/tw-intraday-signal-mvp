@@ -311,28 +311,34 @@ def shown(text):
 def test_card1_a_large_buy(raised):
     message = build_message(raised[FIRST_ALERT])
 
-    # Line 133 of ticks.csv: 1,500 shares at 1055. ICT is one hour behind TST.
+    # Line 133 of ticks.csv: 1,500 shares at 1055, so 1,500 * 1,055 = 1,582,500 TWD.
+    # ICT is one hour behind TST: 09:15:10 - 1:00:00 = 08:15:10.
     assert message == {
-        "text": "<b>2330 BUY - Large print</b>\n"
-        "Last price: 1,055 TWD\n"
-        "Volume: 1,500 shares\n"
-        "Time: 2026-12-23 09:15:10 TST (08:15:10 ICT)\n"
-        "Alert: <code>2330-20261223T091510-LARGE-BUY-133</code>\n"
-        "<i>simulated, not trading advice</i>",
+        "text": "<b>2330 BUY · Large print</b>\n"
+        "1,500 shares · last 1,055 TWD\n"
+        "Notional: 1,582,500 TWD\n"
+        "2026-12-23 09:15:10 TST\n"
+        "08:15:10 ICT\n"
+        "<code>2330-20261223T091510-LARGE-BUY-133</code>\n"
+        "<i>Simulated data · Not trading advice</i>",
         "parse_mode": "HTML",
     }
-    assert shown(message["text"]).endswith("\nsimulated, not trading advice")
+    assert shown(message["text"]).endswith("\nSimulated data · Not trading advice")
 
 
 def test_card2_a_split_sell(raised):
     # Lines 1078 to 1081: 2500 + 2000 + 2500 + 2000 = 9,000 shares. The last one was at 187.50.
+    # 4,500 * 188 + 4,500 * 187.5 = 846,000 + 843,750 = 1,689,750 TWD.
     text = shown(build_message(raised["2317-20261223T110518-SPLIT-SELL-1081"])["text"])
 
-    assert text.splitlines()[:4] == [
-        "2317 SELL - Split order",
-        "Last price: 187.5 TWD",
-        "Volume: 9,000 shares",
-        "Time: 2026-12-23 11:05:18 TST (10:05:18 ICT)",
+    assert text.splitlines() == [
+        "2317 SELL · Split order",
+        "9,000 shares · last 187.5 TWD",
+        "Notional: 1,689,750 TWD",
+        "2026-12-23 11:05:18 TST",
+        "10:05:18 ICT",
+        "2317-20261223T110518-SPLIT-SELL-1081",
+        "Simulated data · Not trading advice",
     ]
 
 
@@ -340,7 +346,7 @@ def test_card3_a_large_print_of_unknown_side_says_so(run_engine, make_row):
     # Between bid and ask nobody can tell who was in a hurry (decision S1).
     [alert] = run_engine([(2, make_row(bid1="1050.00", price="1052.00", ask1="1055.00"))])
 
-    assert shown(build_message(alert)["text"]).startswith("2330 UNKNOWN - Large print\n")
+    assert shown(build_message(alert)["text"]).startswith("2330 UNKNOWN · Large print\n")
 
 
 def test_card4_nothing_that_happens_later_is_in_it(raised, run_engine):
@@ -361,8 +367,19 @@ def test_card5_strange_characters_do_not_break_the_message(raised, symbol):
 
     text = shown(build_message(alert)["text"])
 
-    assert text.startswith(f"{symbol} BUY - Large print\n")
-    assert f"\nAlert: {symbol}-133\n" in text
+    assert text.startswith(f"{symbol} BUY · Large print\n")
+    assert f"\n{symbol}-133\n" in text
+
+
+def test_card6_the_notional_is_the_one_of_the_alert(raised):
+    # Three prints at two prices: 3,000 * 185.5 + 3,000 * 185.5 + 3,000 * 186 = 1,671,000 TWD.
+    # Multiplying all shares with the last price would give 9,000 * 186 = 1,674,000 TWD.
+    alert = raised["2317-20261223T094507-SPLIT-BUY-391"]
+    assert "9,000 shares · last 186 TWD\nNotional: 1,671,000 TWD\n" in build_message(alert)["text"]
+
+    # Only the number of module 1 counts, whatever the other two are.
+    alert = alert | {"signal": alert["signal"] | {"notional_twd": 1234567.5}}
+    assert "\nNotional: 1,234,567.5 TWD\n" in build_message(alert)["text"]
 
 
 # --- mock: logs/bot_alerts.jsonl ------------------------------------------
