@@ -5,7 +5,8 @@ for every large or split order, simulates buying after each buy alert, and write
 research report for each alert. An LLM may write the report, but Python checks its numbers and
 sources before it is shown.
 
-All data is made up. Nothing here is trading advice.
+All data is made up. Nothing here is trading advice. The dashboard is in English and Vietnamese,
+the reports are in English only.
 
 ![The dashboard after a full replay: tick counts, seven alerts with gross and net returns, and an open report](assets/dashboard.png)
 
@@ -62,31 +63,161 @@ APP_PORT=8080 docker compose up --build
 
 ## Configuration
 
-Copy the example file, fill in only the parts you want, and start the server again.
+All settings are optional. They are in a file called `.env`, which you create once in the project
+folder (on Windows in PowerShell):
 
 ```
 cp .env.example .env
 ```
 
-**Gemini.** Create a key at https://aistudio.google.com/apikey.
+Open `.env` in a text editor, fill in the parts you want and save it. The server reads it only when
+it starts, so **start the server again** after every change: press Ctrl+C in its window, then run
+`docker compose up --build`, or the last command of [Run without Docker](#run-without-docker).
+
+### Choose who writes the reports
+
+The line `LLM_PROVIDER=` in `.env` decides:
+
+| Value    | You need                                                                 | Internet              | Key       | Result                                                                            |
+| -------- | ------------------------------------------------------------------------ | --------------------- | --------- | --------------------------------------------------------------------------------- |
+| `gemini` | A Google account                                                         | Yes                   | Yes, free | Most reports are written by the AI. The alert and its news are sent to Google     |
+| `ollama` | The free program Ollama and a 2 GB download, better with a graphics card | Only for the download | No        | A small AI on your own computer. It is slower, and most reports end as a template |
+| empty    | Nothing                                                                  | No                    | No        | Python fills in a template for every report, marked `FALLBACK`                    |
+
+With any other value the server does not start.
+
+#### Gemini
+
+1. Open https://aistudio.google.com/apikey and sign in with a Google account. You must be 18 or older.
+2. Accept the terms. Google then creates a first key for you. If there is none, press
+   **Create API key**.
+3. Copy the key into `.env`, after `GOOGLE_API_KEY=`, and fill in these lines:
+
+   ```
+   LLM_PROVIDER=gemini
+   GOOGLE_API_KEY=your-key
+   GEMINI_MODEL=gemini-3.5-flash-lite
+   ```
+4. Start the server again and [check that it works](#check-that-it-works).
+
+Keep the key to yourself: do not commit it, share it or show it in a screenshot. Git ignores
+`.env`.
+
+This model is [free of charge](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) in
+the free tier. New accounts start there, and only setting up
+[billing](https://aistudio.google.com/docs/billing) changes that. In return, Google may use what
+you send to improve its products. The number of requests is
+[limited](https://aistudio.google.com/docs/rate-limits) per minute and per day. Google does not
+publish the limits for this model, but shows [yours](https://aistudio.google.com/rate-limit) after
+you sign in. The day ends at midnight Pacific time. A replay sends 7 to 14 requests, and up to 42
+while Gemini is overloaded.
+
+#### Ollama
+
+1. Install it. Windows and Mac: download it from https://ollama.com/download and open it. Linux:
+
+   ```
+   curl -fsSL https://ollama.com/install.sh | sh
+   ```
+2. Check that it is running: http://localhost:11434 must say `Ollama is running`. If it does not,
+   open the Ollama app, or run `sudo systemctl start ollama` on Linux.
+3. Download a model (2.1 GB) in a new terminal window. `ollama ls` then lists it:
+
+   ```
+   ollama pull granite4:3b
+   ```
+4. Only on Linux with Docker: also follow [the part below](#ollama-on-linux-with-docker).
+5. Fill in these lines in `.env`:
+
+   ```
+   LLM_PROVIDER=ollama
+   OLLAMA_MODEL=granite4:3b
+   OLLAMA_BASE_URL=
+   LLM_TIMEOUT_SEC=180
+   ```
+6. Start the server again and [check that it works](#check-that-it-works).
+
+Leave `OLLAMA_BASE_URL` empty, above all with Docker: inside a container, `localhost` is the
+container and not your computer. `LLM_TIMEOUT_SEC` is the time for one answer in seconds. Empty
+means 60, which can be too short for a slow computer.
+
+The reports are written one after the other and go on after the replay has ended. On a laptop with
+a 4 GB graphics card all seven took 4 minutes.
+
+##### Ollama on Linux with Docker
+
+This has not been tried. Ollama listens on 127.0.0.1 only, where a container cannot reach it. The
+change below opens it to every computer in your network, unless a firewall blocks port 11434. A
+firewall can also block the container.
+
+1. Run `sudo systemctl edit ollama.service`, write these two lines between the two comments at the
+   top, and save:
+
+   ```
+   [Service]
+   Environment="OLLAMA_HOST=0.0.0.0:11434"
+   ```
+2. Run `sudo systemctl daemon-reload` and then `sudo systemctl restart ollama`.
+
+#### Another model
+
+Write its name after `GEMINI_MODEL=` ([all names](https://aistudio.google.com/docs/models)) or, after
+`ollama pull`, after `OLLAMA_MODEL=` ([all names](https://ollama.com/library)). Only the two models
+below have been measured. Another one may give more `FALLBACK` reports.
+
+| Model                   | `VERIFIED` reports out of 7, one number for each full run                        |
+| ----------------------- | -------------------------------------------------------------------------------- |
+| `gemini-3.5-flash-lite` | 6, 7, 2, 5 and 7. In the run with 2, five of eight requests failed with HTTP 503 |
+| `granite4:3b`           | 3, 1 and 2                                                                       |
+
+#### Switch between the two
+
+Fill in both once. After that, change only `LLM_PROVIDER` and start the server again:
 
 ```
 LLM_PROVIDER=gemini
+
 GOOGLE_API_KEY=your-key
 GEMINI_MODEL=gemini-3.5-flash-lite
-```
 
-**Ollama.** Install it on your computer, run `ollama pull granite4:3b`, and leave
-`OLLAMA_BASE_URL` empty. On Linux with Docker, Ollama must also listen outside 127.0.0.1, for
-example with `OLLAMA_HOST=0.0.0.0:11434`. That case has not been tried.
-
-```
-LLM_PROVIDER=ollama
 OLLAMA_MODEL=granite4:3b
+OLLAMA_BASE_URL=
+
 LLM_TIMEOUT_SEC=180
 ```
 
-**Telegram.** Get a token from @BotFather, press Start in the chat with your bot, and write it a
+If the chosen AI fails, the report is a `FALLBACK`. The server never asks the other one instead.
+
+#### Check that it works
+
+1. **At the start** the log names the AI, for example
+   `Reports: written by gemini, model gemini-3.5-flash-lite`. `Reports: no AI` means that
+   `LLM_PROVIDER` is empty, or that something else is missing, which the same line then names. The
+   key is not tested yet.
+2. **One report without a replay:** run this in a second window, in the project folder. It prints
+   `status=VERIFIED` and the report, or `status=FALLBACK` and what went wrong, see the table below.
+   Without Docker the command is at the end of [Run without Docker](#run-without-docker).
+
+   ```
+   docker compose run --rm app python -m app.try_llm
+   ```
+3. **In the dashboard**, start a new replay, because old reports stay as they are. `VERIFIED` means
+   that the AI wrote the report, and that its numbers and sources match the alert. `FALLBACK` means
+   that Python filled in the template. Click the alert to see the reason. The log says more:
+
+| In the log                        | Problem                                                  | What to do                                                                                                                               |
+| --------------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `HTTP 400`, `401` or `403`        | The key is wrong                                         | Copy it again. A new key may need a minute                                                                                               |
+| `HTTP 429`                        | Too many requests, or none left for today                | Wait a minute, or until midnight Pacific time                                                                                            |
+| `HTTP 500`, `502`, `503` or `504` | The AI service is overloaded or broken                   | It was already asked three times. Try again later, or start Ollama again                                                                 |
+| `HTTP 404`                        | The model name is wrong, or Ollama has not downloaded it | Check the name. Ollama: run `ollama pull` with this name                                                                                 |
+| `ConnectError`                    | Ollama is not running, or there is no internet           | Check the connection. Ollama: open it, leave `OLLAMA_BASE_URL` empty, and on Linux with Docker see [above](#ollama-on-linux-with-docker) |
+| `NodeTimeoutError`                | No answer within `LLM_TIMEOUT_SEC`                       | Write a higher number                                                                                                                    |
+| `VERIFICATION_FAILED`             | The AI made a mistake with a number or a source, twice   | The settings are fine. Try again, or try another model                                                                                   |
+
+### Telegram
+
+Get a token from @BotFather, press Start in the chat with your bot, and write it a
 message. Then `https://api.telegram.org/bot<token>/getUpdates` shows the id of the chat. Each
 replay sends one message per alert.
 
@@ -95,9 +226,10 @@ TELEGRAM_BOT_TOKEN=your-token
 TELEGRAM_CHAT_ID=your-chat-id
 ```
 
-**Thresholds and costs** are in `config.json`. After a change, run `docker compose up --build`
-again. Without Docker, restart the server. If a value is missing or makes no sense, the server
-does not start, and the error names the setting.
+### Thresholds and costs
+
+They are in `config.json`. Start the server again after a change. If a value is missing or makes no
+sense, the server does not start, and the error names the setting.
 
 ### Run without Docker
 
@@ -146,7 +278,9 @@ flowchart LR
   published by the time of the alert, and lets the LLM write a draft.
 - **Check** (`app/verifier.py`): compares the numbers in every sentence with the alert (±0.01) and
   every cited source with the allowed ones. A wrong draft is rewritten once. If that fails too, or
-  the LLM does not answer, the report is a `FALLBACK` and says why.
+  the LLM does not answer, the report is a `FALLBACK` and says why. If the AI service answers with
+  HTTP 500, 502, 503 or 504, the same request is sent up to two more times, after about 5 and 10
+  seconds.
 - **Replay** (`app/replay.py`): reports and Telegram messages wait in their own queues, so a slow
   LLM never holds up the replay.
 
@@ -174,12 +308,12 @@ net      = received / paid - 1
 
 ## API
 
-| Endpoint                          | What it does                                                                                    |
-| --------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Endpoint                        | What it does                                                                                  |
+| ------------------------------- | --------------------------------------------------------------------------------------------- |
 | `POST /replay/start`            | Starts a replay. Body: `{"speed": 600}`, or nothing for 60x. Answers 409 while one is running |
-| `GET /alerts`                   | State of the replay, tick counts and all alerts so far                                          |
+| `GET /alerts`                   | State of the replay, tick counts and all alerts so far                                        |
 | `GET /alerts/{alert_id}/report` | The report, its `verification_status` and the cited news                                      |
-| `WS /ws/alerts`                 | Sends every new alert and every change of a trade, report or message                            |
+| `WS /ws/alerts`                 | Sends every new alert and every change of a trade, report or message                          |
 
 ```powershell
 # Windows (PowerShell)
@@ -211,14 +345,14 @@ npm --prefix frontend test
 npm --prefix frontend test
 ```
 
-There are 1,055 Python tests, which take one to two minutes, and 310 tests of the dashboard. The
+There are 1,236 Python tests, which take one to two minutes, and 310 tests of the dashboard. The
 five groups that the task asks for:
 
-| Group                                                            | File                                                                    |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Dirty ticks and ticks outside the session                        | `tests/test_engine.py`, parts A and B                                 |
-| Split orders in a sliding window, cooldown                       | `tests/test_engine.py`, parts H and I                                 |
-| Buying at the next tick, gross and net against hand calculations | `tests/test_engine.py`, parts K and M                                 |
+| Group                                                            | File                                                                |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Dirty ticks and ticks outside the session                        | `tests/test_engine.py`, parts A and B                               |
+| Split orders in a sliding window, cooldown                       | `tests/test_engine.py`, parts H and I                               |
+| Buying at the next tick, gross and net against hand calculations | `tests/test_engine.py`, parts K and M                               |
 | Blocking news from the future                                    | `tests/test_report.py`, part news; `tests/test_verifier.py`, part W |
 | Catching a changed number in an LLM draft                        | `tests/test_verifier.py`, part P; `tests/test_report.py`, part try  |
 
@@ -226,35 +360,31 @@ five groups that the task asks for:
 
 **Signals and trades**
 
-- A large print between bid and ask still raises an alert, with the side `UNKNOWN`.
-- Large prints also count towards a split order.
-- Only `BUY` alerts are simulated.
+- A large print between bid and ask still raises an alert, with the side `UNKNOWN`. Large prints
+  also count towards a split order.
+- Only `BUY` alerts are simulated. Every trade is sold before 13:30:00, so the one from 13:25:00
+  is held for less than 15 minutes. A tick at exactly 13:30:00 is valid but is not used to sell.
 - Prices more than 10% away from the previous close are counted as flagged and not used.
-- Every trade is sold before 13:30:00, so the one from 13:25:00 is held for less than 15 minutes.
-  A tick at exactly 13:30:00 is valid but is not used to sell.
 - `data/ticks.csv` must contain one trading day, sorted by time.
 
 **Reports**
 
-- The check compares numbers and sources. It does not understand the meaning of a sentence, so
-  advice without a number can pass, although the prompt forbids it.
-- It does not notice when a report leaves a number out.
+- The check compares numbers and sources, not the meaning. Advice without a number can pass,
+  although the prompt forbids it, and so can a report that leaves a number out.
 - A bare `2330` in a report about 2330 is always read as the stock symbol, so the wrong price in
   "bought at 2330" is not caught.
 - The LLM names the field behind each number. If it names the wrong field and copies that field's
   value, the mistake can pass, for example a selling price described as the purchase price.
-- Gemini is sometimes overloaded, and the report is then a `FALLBACK`. In the last full run, 5 of 8
-  requests failed with HTTP 503 and 2 of 7 reports were `VERIFIED`; in earlier runs it was 6 or 7.
-- The small Ollama model `granite4:3b` does worse: 3 and 1 of 7 reports were `VERIFIED` in two runs.
-- Reports are in English only.
+- The number of `VERIFIED` reports changes from run to run, see [Another model](#another-model).
+- The titles of cited news come from the current `data/news.json`, not from the time of the report.
 
 **Running it**
 
-- The titles of cited news come from the current `data/news.json`, not from the time of the report.
 - The server does not check who connects, so the port is open on 127.0.0.1 only. Another website can
   still read `/ws/alerts` and start a replay if your browser lets it reach this computer.
-- There is no button to stop a replay.
-- If the server stops during a replay, open trades keep saying `Holding` until the next replay.
+- There is no button to stop a replay. If the server stops during one, open trades keep saying
+  `Holding` until the next replay.
 - If it is unclear whether a Telegram message arrived, it is marked `Failed` and not sent again.
 - The dashboard shows losses in red. In Taiwan, red usually means that a price went up.
-- Not tried on a Mac.
+- Not tried: a Mac, Ollama on Linux with Docker, and repeating a request after a real HTTP 503. That
+  was only tested with a simulated Gemini and Ollama.
