@@ -40,8 +40,8 @@ test('table1: the seven alerts of the sample day, as in the table of docs/PLAN.m
 test('table2: a trade without a result shows a dash instead of zero', () => {
   const [raised, holding] = open([RAISED, HOLDING]).rows
   // Trade, entry, exit, gross, net, report, Telegram
-  expect(raised!.slice(5)).toEqual(['Waiting to buy', '–', '–', '–', '–', 'Waiting for trade', 'Mock'])
-  expect(holding!.slice(5)).toEqual(['Holding', '1,060', '–', '–', '–', 'Waiting for trade', 'Mock'])
+  expect(raised!.slice(5)).toEqual(['Waiting to buy', '–', '–', '–', '–', 'Waiting for exit', 'Mock'])
+  expect(holding!.slice(5)).toEqual(['Holding', '1,060', '–', '–', '–', 'Waiting for exit', 'Mock'])
 })
 
 test('table3: an alert that is no BUY has dashes, and a hidden note that says why', () => {
@@ -89,11 +89,11 @@ test('table5: the page shows the numbers of the server and calculates none', () 
 
 test('table6: the report column says how far the report is', () => {
   const states = [
-    ['WAITING_TRADE', null, 'Waiting for trade', 'Chờ đóng lệnh'],
+    ['WAITING_TRADE', null, 'Waiting for exit', 'Chờ đóng vị thế'],
     ['WAITING_REPORT', null, 'Queued', 'Chờ đến lượt'],
     ['GENERATING', null, 'Writing', 'Đang viết'],
     ['FAILED', null, 'Failed', 'Bị lỗi'],
-    ['NO_REPORT', null, 'No report', 'Không có'],
+    ['NO_REPORT', null, 'No report', 'Không có báo cáo'],
     ['DONE', 'VERIFIED', 'VERIFIED', 'VERIFIED'],
     ['DONE', 'FALLBACK', 'FALLBACK', 'FALLBACK'],
   ] as const
@@ -107,13 +107,13 @@ test('table6: the report column says how far the report is', () => {
 test('table7: in Vietnamese the words change, the codes and numbers do not', () => {
   const table = open([...SAMPLE_DAY.slice(1, 3), RAISED, HOLDING], 'vi')
   expect(table.head).toEqual([
-    'TST ICT', 'Mã', 'Chiều', 'Tín hiệu', 'Khối lượng', 'Lệnh', 'Giá vào', 'Giá ra', 'Gross', 'Net', 'Báo cáo', 'Telegram',
+    'TST ICT', 'Mã', 'Chiều', 'Tín hiệu', 'Khối lượng', 'Vị thế', 'Giá vào', 'Giá ra', 'Gross', 'Net', 'Báo cáo', 'Telegram',
   ])
   expect(table.rows).toEqual([
     ['09:45:07 08:45:07', '2317', 'BUY', 'Chia nhỏ', '9,000', 'Đã bán', '186.5', '185', '-0.8043%', '-1.3698%', 'FALLBACK', 'Giả lập'],
     ['10:20:00 09:20:00', '2330', 'SELL', 'Lệnh lớn', '2,000', '–', '–', '–', '–', '–', 'FALLBACK', 'Giả lập'],
-    ['09:15:10 08:15:10', '2330', 'BUY', 'Lệnh lớn', '1,500', 'Chờ mua', '–', '–', '–', '–', 'Chờ đóng lệnh', 'Giả lập'],
-    ['09:15:10 08:15:10', '2330', 'BUY', 'Lệnh lớn', '1,500', 'Đang giữ', '1,060', '–', '–', '–', 'Chờ đóng lệnh', 'Giả lập'],
+    ['09:15:10 08:15:10', '2330', 'BUY', 'Lệnh lớn', '1,500', 'Chờ mua', '–', '–', '–', '–', 'Chờ đóng vị thế', 'Giả lập'],
+    ['09:15:10 08:15:10', '2330', 'BUY', 'Lệnh lớn', '1,500', 'Đang giữ', '1,060', '–', '–', '–', 'Chờ đóng vị thế', 'Giả lập'],
   ])
 })
 

@@ -39,7 +39,7 @@ test('start2: a replay is already running (409)', async () => {
 
 test('start3: the server does not accept the speed (422)', async () => {
   serverAnswers(422, { detail: [{ loc: ['body', 'speed'], msg: '...', type: 'greater_than' }] })
-  expect(await answerTo(60)).toBe('Enter a speed above 0, e.g. 120.')
+  expect(await answerTo(60)).toBe('Enter a number above 0 without separators, e.g. 120.')
 })
 
 test('start4: the server cannot be reached', async () => {
@@ -66,7 +66,7 @@ test('start6: no message shows a code or the words of a program', async () => {
 
 test.each([
   [409, 'Đang có replay khác chạy. Đợi chạy xong rồi thử lại.'],
-  [422, 'Nhập tốc độ lớn hơn 0, ví dụ 120.'],
+  [422, 'Nhập số lớn hơn 0, không có dấu phân cách, ví dụ 120.'],
   [500, 'Không chạy được replay. Xem log của server.'],
 ])('start7: the answer %i in Vietnamese', async (status, sentence) => {
   serverAnswers(status)

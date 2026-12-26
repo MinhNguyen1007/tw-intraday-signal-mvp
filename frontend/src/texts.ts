@@ -18,7 +18,7 @@ const en = {
   notice: 'Internal research · Simulated data',
 
   connection: { CONNECTING: 'Connecting…', LIVE: 'Connected', RECONNECTING: 'Reconnecting…' },
-  lost: 'Connection lost. Time and figures may be out of date.',
+  lost: 'Connection lost. Time and figures may be out of date. Check the server.',
   unreachable: 'Server unreachable. Check that it is running.',
 
   cities: { TST: 'Taipei', ICT: 'Ho Chi Minh City' },
@@ -32,7 +32,7 @@ const en = {
     FAILED: 'FAILED',
     INTERRUPTED: 'INTERRUPTED',
   },
-  interrupted: 'Server stopped during the replay',
+  interrupted: 'Server stopped during the replay. Start again.',
   noReason: 'No reason given',
   reason: (english: string) => english,
 
@@ -44,7 +44,7 @@ const en = {
   startAgain: 'Start again',
   running: 'Running…',
   problems: {
-    INVALID_SPEED: 'Enter a speed above 0, e.g. 120.',
+    INVALID_SPEED: 'Enter a number above 0 without separators, e.g. 120.',
     ALREADY_RUNNING: 'A replay is already running. Wait until it has finished.',
     UNREACHABLE: 'Server unreachable. Check that it is running, then try again.',
     NOT_STARTED: 'The replay could not be started. See the server log.',
@@ -58,7 +58,7 @@ const en = {
     flagged: 'Flagged ticks',
     flaggedNote: 'Not used: price beyond the daily limit',
     suppressed: 'Suppressed alerts',
-    suppressedNote: 'Repeated within the cooldown',
+    suppressedNote: 'Same signal again too soon (cooldown)',
   },
 
   alerts: 'Alerts',
@@ -86,7 +86,7 @@ const en = {
   report: 'Report',
   reportOf: (alert: string) => `Report of ${alert}`,
   reportStatus: {
-    WAITING_TRADE: 'Waiting for trade',
+    WAITING_TRADE: 'Waiting for exit',
     WAITING_REPORT: 'Queued',
     GENERATING: 'Writing',
     DONE: 'Finished',
@@ -105,12 +105,12 @@ const en = {
   verified: 'Figures checked against source data',
   fallback: 'Template report',
   fallbackReasons: {
-    NO_PROVIDER: 'AI service not configured',
-    NO_API_KEY: 'AI service API key missing',
-    NO_MODEL: 'AI model not configured',
+    NO_PROVIDER: 'AI not configured',
+    NO_API_KEY: 'AI API key missing',
+    NO_MODEL: 'AI model not set',
     LLM_TIMEOUT: 'AI service timed out',
-    LLM_ERROR: 'AI request failed or answer invalid',
-    VERIFICATION_FAILED: 'AI draft failed verification',
+    LLM_ERROR: 'No usable AI answer',
+    VERIFICATION_FAILED: 'AI draft failed the check',
   },
   unknownReason: 'Unknown reason',
 
@@ -143,7 +143,7 @@ export type Texts = typeof en
 const vi: Texts = {
   name: 'Tiếng Việt',
   language: 'Ngôn ngữ',
-  title: 'Replay tín hiệu trong ngày · Chứng khoán Đài Loan',
+  title: 'Replay tín hiệu trong ngày trên thị trường Đài Loan',
   notice: 'Nghiên cứu nội bộ · Dữ liệu mô phỏng',
 
   connection: {
@@ -151,7 +151,7 @@ const vi: Texts = {
     LIVE: 'Đã kết nối',
     RECONNECTING: 'Đang kết nối lại…',
   },
-  lost: 'Mất kết nối. Giờ và số liệu có thể đã cũ.',
+  lost: 'Mất kết nối. Giờ và số liệu có thể đã cũ. Kiểm tra server.',
   unreachable: 'Không kết nối được server. Kiểm tra server đã chạy chưa.',
 
   cities: { TST: 'Đài Bắc', ICT: 'TP. Hồ Chí Minh' },
@@ -165,7 +165,7 @@ const vi: Texts = {
     FAILED: 'Bị lỗi',
     INTERRUPTED: 'Bị gián đoạn',
   },
-  interrupted: 'Server tắt khi replay đang chạy',
+  interrupted: 'Server tắt khi replay đang chạy. Hãy chạy lại.',
   noReason: 'Không rõ lý do',
   reason: vietnameseReason,
 
@@ -177,7 +177,7 @@ const vi: Texts = {
   startAgain: 'Chạy lại',
   running: 'Đang chạy…',
   problems: {
-    INVALID_SPEED: 'Nhập tốc độ lớn hơn 0, ví dụ 120.',
+    INVALID_SPEED: 'Nhập số lớn hơn 0, không có dấu phân cách, ví dụ 120.',
     ALREADY_RUNNING: 'Đang có replay khác chạy. Đợi chạy xong rồi thử lại.',
     UNREACHABLE: 'Không kết nối được server. Kiểm tra server đã chạy chưa, rồi thử lại.',
     NOT_STARTED: 'Không chạy được replay. Xem log của server.',
@@ -191,7 +191,7 @@ const vi: Texts = {
     flagged: 'Tick gắn cờ',
     flaggedNote: 'Không dùng: giá vượt biên độ trong ngày',
     suppressed: 'Alert bị chặn',
-    suppressedNote: 'Lặp lại khi chưa hết cooldown',
+    suppressedNote: 'Cùng tín hiệu lặp lại quá sớm (cooldown)',
   },
 
   alerts: 'Alert',
@@ -201,7 +201,7 @@ const vi: Texts = {
     side: 'Chiều',
     signal: 'Tín hiệu',
     shares: 'Khối lượng',
-    trade: 'Lệnh',
+    trade: 'Vị thế',
     entry: 'Giá vào',
     exit: 'Giá ra',
   },
@@ -219,16 +219,16 @@ const vi: Texts = {
   report: 'Báo cáo',
   reportOf: (alert) => `Báo cáo của ${alert}`,
   reportStatus: {
-    WAITING_TRADE: 'Chờ đóng lệnh',
+    WAITING_TRADE: 'Chờ đóng vị thế',
     WAITING_REPORT: 'Chờ đến lượt',
     GENERATING: 'Đang viết',
     DONE: 'Đã xong',
     FAILED: 'Bị lỗi',
-    NO_REPORT: 'Không có',
+    NO_REPORT: 'Không có báo cáo',
   },
   reportProblems: {
     FAILED: 'Xem log của server, rồi chạy lại',
-    NO_REPORT: 'Replay dừng trước khi đóng lệnh',
+    NO_REPORT: 'Replay dừng trước khi đóng vị thế',
   },
   chooseAlert: 'Chọn một alert',
   loading: 'Đang tải báo cáo…',
@@ -238,12 +238,12 @@ const vi: Texts = {
   verified: 'Số liệu đã được đối chiếu với dữ liệu gốc',
   fallback: 'Báo cáo theo mẫu',
   fallbackReasons: {
-    NO_PROVIDER: 'Chưa cấu hình dịch vụ AI',
-    NO_API_KEY: 'Thiếu API key của dịch vụ AI',
-    NO_MODEL: 'Chưa cấu hình model AI',
-    LLM_TIMEOUT: 'Dịch vụ AI không trả lời kịp',
-    LLM_ERROR: 'Gọi AI lỗi hoặc câu trả lời không hợp lệ',
-    VERIFICATION_FAILED: 'Bản AI viết không qua bước kiểm tra',
+    NO_PROVIDER: 'Chưa cấu hình AI',
+    NO_API_KEY: 'Thiếu API key của AI',
+    NO_MODEL: 'Chưa chọn model AI',
+    LLM_TIMEOUT: 'AI không trả lời kịp',
+    LLM_ERROR: 'AI không trả lời hợp lệ',
+    VERIFICATION_FAILED: 'Bản nháp AI không đạt',
   },
   unknownReason: 'Không rõ lý do',
 

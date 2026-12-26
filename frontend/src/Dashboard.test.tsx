@@ -107,7 +107,7 @@ test('page5: every status has its name, and a reason only if something went wron
   expect(open({ replay: IDLE }).text).toContain('IDLE Speed')
   expect(text({})).toContain('RUNNING Speed')
   expect(text({ status: 'FINISHED' })).toContain('FINISHED Speed')
-  expect(text({ status: 'INTERRUPTED' })).toContain('INTERRUPTED Server stopped during the replay Speed')
+  expect(text({ status: 'INTERRUPTED' })).toContain('INTERRUPTED Server stopped during the replay. Start again. Speed')
   expect(text({ status: 'FAILED', error: 'ticks.csv was not found' })).toContain(
     'FAILED ticks.csv was not found Speed',
   )
@@ -160,7 +160,7 @@ test('speed4: while running, the speed of the running replay is shown', () => {
 test('lost1: a lost server is explained and the numbers are marked as old', () => {
   const page = open({ connection: 'RECONNECTING', replay: RUNNING })
   expect(page.text).toContain('Reconnecting')
-  expect(page.text).toContain('Connection lost. Time and figures may be out of date.')
+  expect(page.text).toContain('Connection lost. Time and figures may be out of date. Check the server.')
   expect(page.text).toContain('10:14:58') // the last known time stays
 })
 
@@ -218,7 +218,7 @@ test('viet2: every status has its name, and a reason only if something went wron
   expect(openInVietnamese({ replay: IDLE }).text).toContain('Chưa chạy Tốc độ')
   expect(text({})).toContain('Đang chạy Tốc độ')
   expect(text({ status: 'FINISHED' })).toContain('Đã xong Tốc độ')
-  expect(text({ status: 'INTERRUPTED' })).toContain('Bị gián đoạn Server tắt khi replay đang chạy Tốc độ')
+  expect(text({ status: 'INTERRUPTED' })).toContain('Bị gián đoạn Server tắt khi replay đang chạy. Hãy chạy lại. Tốc độ')
   expect(text({ status: 'FAILED', error: 'ticks.csv was not found' })).toContain(
     'Bị lỗi Không tìm thấy ticks.csv Tốc độ',
   )

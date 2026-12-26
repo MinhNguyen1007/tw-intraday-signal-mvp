@@ -166,11 +166,11 @@ test('lang2: there and back again', async () => {
   const english = text()
 
   await choose('VI')
-  expect(text()).toContain('Replay tín hiệu trong ngày · Chứng khoán Đài Loan')
+  expect(text()).toContain('Replay tín hiệu trong ngày trên thị trường Đài Loan')
   expect(text()).toContain('Đang chạy')
   expect(pressed()).toEqual(['VI'])
   expect(document.documentElement.lang).toBe('vi')
-  expect(document.title).toBe('Replay tín hiệu trong ngày · Chứng khoán Đài Loan')
+  expect(document.title).toBe('Replay tín hiệu trong ngày trên thị trường Đài Loan')
 
   await choose('EN')
   expect(text()).toBe(english)
@@ -310,7 +310,7 @@ test('lang10: a lost server is explained in Vietnamese', async () => {
   await choose('VI')
   await act(() => sockets.at(-1)!.dispatchEvent(new Event('close')))
   expect(text()).toContain('Đang kết nối lại…')
-  expect(find('.warning').textContent).toBe('Mất kết nối. Giờ và số liệu có thể đã cũ.')
+  expect(find('.warning').textContent).toBe('Mất kết nối. Giờ và số liệu có thể đã cũ. Kiểm tra server.')
 })
 
 // --- The start button -------------------------------------------------------
@@ -327,7 +327,7 @@ test('click2: a speed that makes no sense is not sent', async () => {
   await open()
   await type('fast')
   await click('button[type="submit"]')
-  expect(find('.problem').textContent).toBe('Enter a speed above 0, e.g. 120.')
+  expect(find('.problem').textContent).toBe('Enter a number above 0 without separators, e.g. 120.')
   expect(posts).toEqual([])
 
   await type('1200') // the message goes as soon as the text changes
@@ -369,9 +369,9 @@ test('live1: an alert appears at once and changes in its own row', async () => {
 
   // Trade, entry, exit, gross, net, report, Telegram
   await sendAlert(RAISED)
-  expect(cells(1).slice(5)).toEqual(['Waiting to buy', '–', '–', '–', '–', 'Waiting for trade', 'Mock'])
+  expect(cells(1).slice(5)).toEqual(['Waiting to buy', '–', '–', '–', '–', 'Waiting for exit', 'Mock'])
   await sendAlert(HOLDING)
-  expect(cells(1).slice(5)).toEqual(['Holding', '1,060', '–', '–', '–', 'Waiting for trade', 'Mock'])
+  expect(cells(1).slice(5)).toEqual(['Holding', '1,060', '–', '–', '–', 'Waiting for exit', 'Mock'])
   await sendAlert(SOLD)
   const sold = ['Sold', '1,060', '1,050', '-0.9434%', '-1.5081%']
   expect(cells(1).slice(5)).toEqual([...sold, 'Queued', 'Mock'])
@@ -387,9 +387,9 @@ test('live1: an alert appears at once and changes in its own row', async () => {
 test('live2: the message to Telegram has its own way, in the same row', async () => {
   await open(RUNNING)
   await sendAlert({ ...RAISED, delivery_status: 'PENDING' })
-  expect(cells(0).slice(-2)).toEqual(['Waiting for trade', 'Waiting'])
+  expect(cells(0).slice(-2)).toEqual(['Waiting for exit', 'Waiting'])
   await sendAlert({ ...RAISED, delivery_status: 'SENT' })
-  expect(cells(0).slice(-2)).toEqual(['Waiting for trade', 'Sent'])
+  expect(cells(0).slice(-2)).toEqual(['Waiting for exit', 'Sent'])
   await sendAlert({ ...FIRST, delivery_status: 'SENT' })
   expect(cells(0).slice(-2)).toEqual(['FALLBACK', 'Sent'])
   expect(rows()).toHaveLength(1)
@@ -538,12 +538,12 @@ test('verdict1: VERIFIED stands alone, and its hidden note promises no more than
 })
 
 test.each([
-  ['NO_PROVIDER', 'AI service not configured', 'Chưa cấu hình dịch vụ AI'],
-  ['NO_API_KEY', 'AI service API key missing', 'Thiếu API key của dịch vụ AI'],
-  ['NO_MODEL', 'AI model not configured', 'Chưa cấu hình model AI'],
-  ['LLM_TIMEOUT', 'AI service timed out', 'Dịch vụ AI không trả lời kịp'],
-  ['LLM_ERROR', 'AI request failed or answer invalid', 'Gọi AI lỗi hoặc câu trả lời không hợp lệ'],
-  ['VERIFICATION_FAILED', 'AI draft failed verification', 'Bản AI viết không qua bước kiểm tra'],
+  ['NO_PROVIDER', 'AI not configured', 'Chưa cấu hình AI'],
+  ['NO_API_KEY', 'AI API key missing', 'Thiếu API key của AI'],
+  ['NO_MODEL', 'AI model not set', 'Chưa chọn model AI'],
+  ['LLM_TIMEOUT', 'AI service timed out', 'AI không trả lời kịp'],
+  ['LLM_ERROR', 'No usable AI answer', 'AI không trả lời hợp lệ'],
+  ['VERIFICATION_FAILED', 'AI draft failed the check', 'Bản nháp AI không đạt'],
   // A reason that a later server may add, and one that every object has.
   ['BAD_WEATHER', 'Unknown reason', 'Không rõ lý do'],
   ['toString', 'Unknown reason', 'Không rõ lý do'],
@@ -631,7 +631,7 @@ test('label1: that this is no advice stands below the title, whatever else is sh
 test('state1: a report that is not there yet says why, and then appears by itself', async () => {
   await open(RUNNING, [HOLDING])
   await clickRow(0)
-  expect(panel()).toContain('Waiting for trade')
+  expect(panel()).toContain('Waiting for exit')
   await sendAlert(SOLD)
   expect(panel()).toContain('Queued')
   await sendAlert(WRITING)
@@ -645,11 +645,11 @@ test('state1: a report that is not there yet says why, and then appears by itsel
 })
 
 test.each([
-  ['WAITING_TRADE', 'Waiting for trade', 'Chờ đóng lệnh'],
+  ['WAITING_TRADE', 'Waiting for exit', 'Chờ đóng vị thế'],
   ['WAITING_REPORT', 'Queued', 'Chờ đến lượt'],
   ['GENERATING', 'Writing', 'Đang viết'],
   ['FAILED', 'Failed · See the server log', 'Bị lỗi · Xem log của server'],
-  ['NO_REPORT', 'No report · Replay stopped before', 'Không có · Replay dừng trước khi'],
+  ['NO_REPORT', 'No report · Replay stopped before', 'Không có báo cáo · Replay dừng trước khi'],
 ])('state2: %s is named, and explained only if something went wrong', async (report_status, english, vietnamese) => {
   await open(FINISHED, [alertWith({ report_status, verification_status: null })])
   await clickRow(0)
