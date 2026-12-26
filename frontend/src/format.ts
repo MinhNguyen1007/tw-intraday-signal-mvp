@@ -1,5 +1,7 @@
 // How things are written on the page. Nothing here calculates a result: every number comes
-// from the server.
+// from the server. Only the date depends on the language.
+
+import type { Language } from './texts.ts'
 
 const TIME_ZONES = {
   TST: 'Asia/Taipei', // UTC+8
@@ -22,13 +24,22 @@ function clockOf(zone: Zone) {
 
 const CLOCKS = { TST: clockOf('TST'), ICT: clockOf('ICT') }
 
-const TRADING_DAY = new Intl.DateTimeFormat('en-GB', {
-  timeZone: TIME_ZONES.TST,
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-})
+const TRADING_DAY = {
+  en: new Intl.DateTimeFormat('en-GB', {
+    timeZone: TIME_ZONES.TST,
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }),
+  vi: new Intl.DateTimeFormat('vi-VN', {
+    timeZone: TIME_ZONES.TST,
+    weekday: 'long',
+    day: 'numeric',
+    month: 'numeric',
+    year: 'numeric',
+  }),
+}
 
 const COUNT = new Intl.NumberFormat('en-US')
 
@@ -36,8 +47,8 @@ export function formatClock(time: string | null, zone: Zone): string {
   return time === null ? '--:--:--' : CLOCKS[zone].format(new Date(time))
 }
 
-export function formatDate(time: string | null): string {
-  return time === null ? '' : TRADING_DAY.format(new Date(time))
+export function formatDate(time: string | null, language: Language): string {
+  return time === null ? '' : TRADING_DAY[language].format(new Date(time))
 }
 
 export function formatCount(count: number): string {

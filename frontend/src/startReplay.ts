@@ -1,7 +1,10 @@
-export const INVALID_SPEED = 'Enter a speed above 0, for example 120.'
+import type { Texts } from './texts.ts'
 
-/** Start a new replay. Returns null, or a sentence for the user if it did not work. */
-export async function startReplay(speed: number): Promise<string | null> {
+/** What went wrong. The page has a sentence for each, in every language. */
+export type Problem = keyof Texts['problems']
+
+/** Start a new replay. Returns null, or the problem if it did not work. */
+export async function startReplay(speed: number): Promise<Problem | null> {
   let response: Response
   try {
     response = await fetch('/replay/start', {
@@ -10,15 +13,15 @@ export async function startReplay(speed: number): Promise<string | null> {
       body: JSON.stringify({ speed }),
     })
   } catch {
-    return 'The server cannot be reached. Check that it is running, then try again.'
+    return 'UNREACHABLE'
   }
   if (response.ok) return null
   switch (response.status) {
     case 409:
-      return 'A replay is already running. Wait until it has finished, then start a new one.'
+      return 'ALREADY_RUNNING'
     case 422:
-      return INVALID_SPEED
+      return 'INVALID_SPEED'
     default:
-      return 'The server could not start the replay. Its log says why.'
+      return 'NOT_STARTED'
   }
 }

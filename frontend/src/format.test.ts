@@ -41,7 +41,8 @@ describe.each(VIEWERS)('on a computer set to $zone', ({ zone, minutesBehindUtc }
   test('time3: the date is the trading day in Taipei', async () => {
     const { formatDate } = await open()
     // 09:00 in Taipei is still 22 December, 20:00, in New York.
-    expect(formatDate('2026-12-23T09:00:00+08:00')).toBe('Wed, 23 Dec 2026')
+    expect(formatDate('2026-12-23T09:00:00+08:00', 'en')).toBe('Wed, 23 Dec 2026')
+    expect(formatDate('2026-12-23T09:00:00+08:00', 'vi')).toBe('Thứ Tư, 23/12/2026')
   })
 })
 
@@ -59,7 +60,8 @@ test('time5: midnight is 00:00:00, not 24:00:00', () => {
 test('time6: before the first replay there is no time', () => {
   expect(formatClock(null, 'TST')).toBe('--:--:--')
   expect(formatClock(null, 'ICT')).toBe('--:--:--')
-  expect(formatDate(null)).toBe('')
+  expect(formatDate(null, 'en')).toBe('')
+  expect(formatDate(null, 'vi')).toBe('')
 })
 
 test('count1: thousands are separated the English way', () => {

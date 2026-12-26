@@ -87,6 +87,49 @@ h2 {
   background: var(--band-soft);
 }
 
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 10px 20px;
+}
+
+.languages {
+  display: flex;
+  border: 1px solid var(--band-line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.languages button {
+  background: transparent;
+  border: 0;
+  color: var(--band-soft);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.87rem;
+  height: 30px;
+  padding: 0 11px;
+}
+
+.languages button + button {
+  border-left: 1px solid var(--band-line);
+}
+
+.languages button:hover {
+  color: var(--band-ink);
+}
+
+.languages button[aria-pressed='true'] {
+  background: var(--band-line);
+  color: var(--band-ink);
+  font-weight: 600;
+}
+
+.languages button:focus-visible {
+  outline-color: #7db4f0;
+  outline-offset: -2px;
+}
+
 .title-row [data-connection='LIVE'] {
   color: var(--band-ink);
 }
@@ -256,7 +299,7 @@ fieldset input[type='radio'] {
 
 fieldset label span,
 fieldset input[type='text'],
-button {
+.control button {
   display: block;
   height: 38px;
   border: 1px solid var(--line);
@@ -296,7 +339,7 @@ fieldset input[aria-invalid='true'] {
   border-color: var(--bad);
 }
 
-button {
+.control button {
   min-width: 148px;
   background: var(--accent);
   border-color: var(--accent);
@@ -305,7 +348,7 @@ button {
   cursor: pointer;
 }
 
-button:hover {
+.control button:hover {
   background: var(--accent-dark);
 }
 
@@ -317,7 +360,7 @@ fieldset:disabled input {
   cursor: not-allowed;
 }
 
-button:disabled {
+.control button:disabled {
   background: #e4e9ee;
   border-color: #e4e9ee;
   color: #5b6875;
@@ -426,7 +469,11 @@ button:disabled {
   .counts > div {
     padding-inline: 12px;
   }
-  button {
+  .control button {
     width: 100%;
+  }
+  .tools {
+    flex-direction: column-reverse;
+    align-items: flex-end;
   }
 }

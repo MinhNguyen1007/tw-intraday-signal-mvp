@@ -1,0 +1,85 @@
+import { describe, expect, test } from 'vitest'
+import { TEXTS } from './texts.ts'
+
+// TypeScript already refuses a build in which one language lacks a text. These tests look at
+// what it cannot see: whether the texts say what they should.
+
+/** Every text of a language with its name. A text with a gap is filled with an example. */
+function all(texts: object, path = ''): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(texts).flatMap(([name, value]): [string, string][] => {
+      const key = path + name
+      if (typeof value === 'object') return Object.entries(all(value, `${key}.`))
+      return [[key, typeof value === 'function' ? value('600') : value]]
+    }),
+  )
+}
+const EN = all(TEXTS.en)
+const VI = all(TEXTS.vi)
+
+test('text1: no text is empty or was left in English', () => {
+  expect(Object.keys(VI)).toEqual(Object.keys(EN))
+  expect(Object.keys(EN).length).toBeGreaterThan(40)
+  for (const [name, english] of Object.entries(EN)) {
+    expect(english.trim(), name).not.toBe('')
+    expect(VI[name]!.trim(), name).not.toBe('')
+    if (name !== 'reason') expect(VI[name], name).not.toBe(english)
+  }
+})
+
+test('text2: English texts are English', () => {
+  for (const [name, english] of Object.entries(EN)) {
+    expect(english, name).toMatch(/^[\x20-\x7e…]*$/) // plain letters, no Vietnamese ones
+  }
+})
+
+test('text3: the words of the trade are not translated', () => {
+  for (const word of ['tick', 'replay', 'alert']) {
+    for (const [name, english] of Object.entries(EN)) {
+      // "Start again" needs no "replay" in English, but where English has the word, so has
+      // Vietnamese.
+      if (new RegExp(`\\b${word}`, 'i').test(english)) {
+        expect(VI[name]!.toLowerCase(), name).toContain(word)
+      }
+    }
+  }
+})
+
+test('text4: both languages say that this is no trading advice', () => {
+  expect(TEXTS.en.notice).toBe('Simulated data for internal research. Not trading advice.')
+  expect(TEXTS.vi.notice).toBe(
+    'Dữ liệu mô phỏng cho nghiên cứu nội bộ. Không phải lời khuyên giao dịch.',
+  )
+})
+
+test('text5: no problem shows a code or the words of a program', () => {
+  for (const { problems } of Object.values(TEXTS)) {
+    for (const problem of Object.values(problems)) {
+      expect(problem).not.toMatch(/\d{3}(?!\.)|error|detail|fetch|[{}[\]]/i)
+    }
+  }
+})
+
+// Every reason app/replay.py can give for a failed replay. The server only speaks English.
+describe('text6: why a replay failed', () => {
+  test.each([
+    ['ticks.csv was not found', 'không tìm thấy ticks.csv'],
+    ['ticks.csv has no rows', 'ticks.csv không có dòng dữ liệu nào'],
+    ['ticks.csv is missing the column bid1, ask1', 'ticks.csv thiếu cột bid1, ask1'],
+    ['news.json cannot be read (JSONDecodeError)', 'không đọc được news.json (JSONDecodeError)'],
+    ['ticks.csv has no row inside the session', 'ticks.csv không có dòng nào trong giờ giao dịch'],
+    ['news.json is not a list of news', 'news.json không phải là một danh sách tin'],
+    ['news.json: item 2 has no valid headline', 'news.json: tin thứ 2 không có headline hợp lệ'],
+    [
+      'Unexpected error: OSError. See the server log.',
+      'lỗi ngoài dự kiến (OSError). Hãy xem log của server.',
+    ],
+  ])('%s', (english, vietnamese) => {
+    expect(TEXTS.vi.reason(english)).toBe(vietnamese)
+    expect(TEXTS.en.reason(english)).toBe(english)
+  })
+
+  test('a new kind of reason is shown in English rather than not at all', () => {
+    expect(TEXTS.vi.reason('the moon is full')).toBe('the moon is full')
+  })
+})

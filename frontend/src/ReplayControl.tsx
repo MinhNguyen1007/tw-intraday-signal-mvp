@@ -1,7 +1,8 @@
 import { type SubmitEvent, useId, useState } from 'react'
 import { parseSpeed } from './format.ts'
 import type { Replay } from './messages.ts'
-import { INVALID_SPEED, startReplay } from './startReplay.ts'
+import { type Problem, startReplay } from './startReplay.ts'
+import type { Texts } from './texts.ts'
 
 const PRESETS = ['60', '300', '600']
 const CUSTOM = 'custom'
@@ -11,11 +12,17 @@ interface Choice {
   custom: string // what is typed in the field
 }
 
+interface Props {
+  replay: Replay | null
+  live: boolean
+  t: Texts
+}
+
 /** The status of the replay, the choice of speed and the start button. */
-export function ReplayControl({ replay, live }: { replay: Replay | null; live: boolean }) {
+export function ReplayControl({ replay, live, t }: Props) {
   const [choice, setChoice] = useState<Choice>({ option: '60', custom: '' })
   const [sending, setSending] = useState(false)
-  const [problem, setProblem] = useState<string | null>(null)
+  const [problem, setProblem] = useState<Problem | null>(null)
   const problemId = useId()
 
   // A problem is only true for the situation it was reported in.
@@ -39,7 +46,7 @@ export function ReplayControl({ replay, live }: { replay: Replay | null; live: b
     event.preventDefault()
     const speed = parseSpeed(choice.option === CUSTOM ? choice.custom : choice.option)
     if (speed === null) {
-      setProblem(INVALID_SPEED)
+      setProblem('INVALID_SPEED')
       return
     }
     setProblem(null)
@@ -52,12 +59,12 @@ export function ReplayControl({ replay, live }: { replay: Replay | null; live: b
   return (
     <form className="panel control" onSubmit={submit} noValidate>
       <div className="status" data-status={replay?.status}>
-        <p className="name">{replay?.status ?? '–'}</p>
-        <p>{replay ? describe(replay) : 'Waiting for the server.'}</p>
+        <p className="name">{replay ? t.status[replay.status] : '–'}</p>
+        <p>{replay ? describe(replay, t) : t.waiting}</p>
       </div>
 
       <fieldset disabled={!live || running || sending}>
-        <legend>Speed</legend>
+        <legend>{t.speed}</legend>
         {PRESETS.map((speed) => (
           <label key={speed}>
             <input
@@ -78,17 +85,17 @@ export function ReplayControl({ replay, live }: { replay: Replay | null; live: b
             checked={shown.option === CUSTOM}
             onChange={() => choose({ ...choice, option: CUSTOM })}
           />
-          <span>Custom</span>
+          <span>{t.custom}</span>
         </label>
         <input
           type="text"
           inputMode="decimal"
           autoComplete="off"
           maxLength={12}
-          aria-label="Custom speed"
-          aria-invalid={problem === INVALID_SPEED}
+          aria-label={t.customSpeed}
+          aria-invalid={problem === 'INVALID_SPEED'}
           aria-describedby={problemId}
-          placeholder="e.g. 120"
+          placeholder={t.example}
           value={shown.custom}
           onFocus={() => choose({ ...choice, option: CUSTOM })}
           onChange={(event) => choose({ option: CUSTOM, custom: event.target.value })}
@@ -96,11 +103,11 @@ export function ReplayControl({ replay, live }: { replay: Replay | null; live: b
       </fieldset>
 
       <button type="submit" disabled={!live || running || sending}>
-        {running ? 'Replay running' : replay && replay.status !== 'IDLE' ? 'Start again' : 'Start replay'}
+        {running ? t.running : replay && replay.status !== 'IDLE' ? t.startAgain : t.start}
       </button>
 
       <p className="problem" id={problemId} role="alert">
-        {problem}
+        {problem && t.problems[problem]}
       </p>
     </form>
   )
@@ -111,17 +118,14 @@ function choiceOf(speed: number): Choice {
   return PRESETS.includes(text) ? { option: text, custom: '' } : { option: CUSTOM, custom: text }
 }
 
-function describe(replay: Replay): string {
-  switch (replay.status) {
-    case 'IDLE':
-      return 'No replay has been started yet.'
+function describe({ status, speed, error }: Replay, t: Texts): string {
+  switch (status) {
     case 'RUNNING':
-      return `Replaying the trading day at ${replay.speed}x.`
-    case 'FINISHED':
-      return 'The trading day is complete. Starting again clears this result.'
+      return t.meaning.RUNNING(String(speed))
     case 'FAILED':
-      return `The replay stopped: ${(replay.error ?? 'the server gave no reason').replace(/\.$/, '')}.`
-    case 'INTERRUPTED':
-      return 'The server was stopped during this replay. Start again for a full result.'
+      // Some reasons end with a full stop, others do not. The sentence brings its own.
+      return t.meaning.FAILED((error === null ? t.noReason : t.reason(error)).replace(/\.$/, ''))
+    default:
+      return t.meaning[status]
   }
 }

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { Dashboard } from './Dashboard.tsx'
 import type { View } from './feed.ts'
 import type { Replay } from './messages.ts'
+import type { Language } from './texts.ts'
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -37,14 +38,18 @@ const FINISHED: Replay = {
   suppressed_alerts: 1,
 }
 
-function open(view: Partial<View>, Page = Dashboard) {
+function open(view: Partial<View>, Page = Dashboard, language: Language = 'en') {
   const html = renderToStaticMarkup(
-    <Page view={{ connection: 'LIVE', replay: IDLE, alerts: [], ...view }} />,
+    <Page
+      view={{ connection: 'LIVE', replay: IDLE, alerts: [], ...view }}
+      language={language}
+      onLanguage={() => {}}
+    />,
   )
   return {
     /** What a reader sees, one space between the pieces. */
     text: html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
-    button: /<button[^>]*>/.exec(html)![0],
+    button: /<button type="submit"[^>]*>/.exec(html)![0],
     speeds: /<fieldset[^>]*>/.exec(html)![0],
     checked: /<input[^>]*checked=""[^>]*>/.exec(html)?.[0],
     html,
@@ -195,4 +200,49 @@ test('note1: the page always says that the data is simulated', () => {
 test('room1: there is a place for the alerts and for the report', () => {
   expect(open({}).text).toMatch(/Alerts 0 .*Report/)
   expect(open({ replay: FINISHED, alerts: alerts(7) }).text).toMatch(/Alerts 7 .*Report/)
+})
+
+// --- The same page in Vietnamese ---
+
+const openInVietnamese = (view: Partial<View>) => open(view, Dashboard, 'vi')
+
+test('viet1: the end of the sample day', () => {
+  const { text } = openInVietnamese({ replay: FINISHED, alerts: alerts(7) })
+  expect(text).toContain('Đài Bắc TST (UTC+8) 13:30:00')
+  expect(text).toContain('TP. Hồ Chí Minh ICT (UTC+7) 12:30:00')
+  expect(text).toContain('Ngày giao dịch Thứ Tư, 23/12/2026')
+  expect(text).toContain('Tick sạch 2,308') // not 2.308: numbers are written one way only
+  expect(text).toContain('Tick lỗi 8')
+  expect(text).toContain('Tick gắn cờ 2')
+  expect(text).toContain('Alert bị chặn 1')
+  expect(text).toContain('Alert 7')
+  expect(text).toContain('Dữ liệu mô phỏng cho nghiên cứu nội bộ. Không phải lời khuyên giao dịch.')
+})
+
+test('viet2: every status has its name and a sentence', () => {
+  const text = (changes: Partial<Replay>) =>
+    openInVietnamese({ replay: { ...RUNNING, ...changes } }).text
+
+  expect(openInVietnamese({ replay: IDLE }).text).toContain('Chưa chạy Chưa có replay nào được chạy.')
+  expect(text({ speed: 0.5 })).toContain('Đang chạy Đang replay ngày giao dịch ở tốc độ 0.5x.')
+  expect(text({ status: 'FINISHED' })).toContain(
+    'Đã xong Đã chạy hết ngày giao dịch. Chạy lại sẽ xóa kết quả này.',
+  )
+  expect(text({ status: 'INTERRUPTED' })).toContain(
+    'Bị gián đoạn Server đã tắt khi replay đang chạy. Hãy chạy lại để có kết quả đầy đủ.',
+  )
+  expect(text({ status: 'FAILED', error: 'ticks.csv was not found' })).toContain(
+    'Bị lỗi Replay đã dừng: không tìm thấy ticks.csv. Tốc độ',
+  )
+  expect(text({ status: 'FAILED', error: null })).toContain(
+    'Bị lỗi Replay đã dừng: server không cho biết lý do. Tốc độ',
+  )
+})
+
+test('viet3: a server that never answered', () => {
+  const { text } = openInVietnamese({ connection: 'RECONNECTING', replay: null })
+  expect(text).toContain(
+    'Không kết nối được tới server. Hãy kiểm tra xem server có đang chạy không. Trang vẫn đang tự thử lại.',
+  )
+  expect(text).toContain('Đang chờ server.')
 })
