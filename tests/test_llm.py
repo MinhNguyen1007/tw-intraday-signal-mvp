@@ -5,6 +5,7 @@ pretend to be Gemini and Ollama, and the real client libraries talk to them. So 
 can count the requests that really left the program, also those of a hidden retry.
 
 cfg: what .env decides.          call: one request per answer, and every way to fail.
+again: asking again when the service is overloaded.
 json: how the answer is read.    key: the API key stays secret.
 env: reading the .env file.      cli: the command that tries it out.
 """
@@ -35,7 +36,7 @@ from test_report import (
     outcome,
 )
 
-from app import try_llm
+from app import report as report_module, try_llm
 from app.llm import InvalidSettings, connect_llm, read_env
 from app.report import LLM, write_report
 
@@ -178,6 +179,13 @@ def looked_up(monkeypatch):
     monkeypatch.setattr(ssl.SSLContext, "load_verify_locations", lambda *args, **kwargs: None)
     monkeypatch.setenv("LANGSMITH_TRACING", "false")
     return wanted
+
+
+@pytest.fixture(autouse=True)
+def no_pause(monkeypatch):
+    """Ask again at once. How long the real pauses are is tested in test_report.py."""
+    without = report_module.RETRY._replace(initial_interval=0, jitter=False)
+    monkeypatch.setattr(report_module, "RETRY", without)
 
 
 @pytest.fixture
@@ -347,7 +355,7 @@ def test_cfg7_the_ollama_address_does_not_matter_for_gemini(ask):
 @pytest.mark.parametrize("provider", BOTH)
 def test_cfg8_a_failing_provider_is_not_replaced_by_the_other_one(servers, provider):
     (other,) = set(BOTH) - {provider}
-    servers[provider].replies = [Status(500)]
+    servers[provider].replies = [Status(500)] * 3
     servers[other].replies = [json.dumps(GOOD)]  # it would work, and it must not be asked
 
     llm = connect_llm(settings(servers, provider))
@@ -390,9 +398,9 @@ def test_call2_there_is_never_a_third_request(ask, servers, provider):
     assert len(servers[provider].requests) == 2
 
 
-# 400/401/403: a wrong key. 404: Ollama has not pulled the model. 429: out of quota.
-# 408, 429 and 5xx are the ones the Google library would try again on its own.
-@pytest.mark.parametrize("code", [400, 401, 403, 404, 408, 429, 500, 502, 503, 504])
+# 400/401/403: a wrong key. 404: a wrong model name, or Ollama has not pulled it. 429: out of
+# quota. The Google library would try 408 and 429 again on its own. For 5xx see "again" below.
+@pytest.mark.parametrize("code", [400, 401, 403, 404, 408, 429])
 @pytest.mark.parametrize("provider", BOTH)
 def test_call3_an_http_error_is_not_tried_again(ask, servers, provider, code):
     result = ask(provider, Status(code), json.dumps(GOOD))
@@ -412,7 +420,7 @@ def test_call3_a_broken_connection_is_not_tried_again(ask, servers, provider, tr
 
 @pytest.mark.parametrize("provider", BOTH)
 def test_call3_an_error_during_the_rewrite_ends_it_too(ask, servers, provider):
-    result = ask(provider, json.dumps(BAD), Status(503), json.dumps(GOOD))
+    result = ask(provider, json.dumps(BAD), Status(429), json.dumps(GOOD))
 
     assert outcome(result) == ("FALLBACK", "LLM_ERROR", 2)
     assert len(servers[provider].requests) == 2
@@ -466,6 +474,87 @@ def test_call7_a_variable_of_the_library_cannot_switch_to_its_beta_api(
     assert outcome(ask("gemini", json.dumps(GOOD))) == ("VERIFIED", None, 1)
     (request,) = servers["gemini"].requests
     assert request["path"] == "/v1beta/models/gemini-3.8-flash:generateContent"
+
+
+# --- again: asking again when the service is overloaded -------------------
+
+# The server has a trouble that may be over in a moment. Everything else would fail again.
+TEMPORARY = [500, 502, 503, 504]
+
+
+@pytest.mark.parametrize("code", TEMPORARY)
+@pytest.mark.parametrize("provider", BOTH)
+def test_again1_a_temporary_error_is_followed_by_the_same_request(ask, servers, provider, code):
+    result = ask(provider, Status(code), json.dumps(GOOD))
+
+    # Two requests but one draft: this was no rewrite.
+    assert outcome(result) == ("VERIFIED", None, 1)
+    first, second = servers[provider].requests
+    assert second["path"] == first["path"]
+    assert second["body"] == first["body"]
+
+
+# 3 requests = the first one and two more. With the retries of the Google library on top of
+# ours it would be 3 * 6 = 18.
+@pytest.mark.parametrize("provider", BOTH)
+def test_again2_at_most_twice(ask, servers, provider):
+    result = ask(provider, Status(503), Status(500), json.dumps(GOOD))
+    assert outcome(result) == ("VERIFIED", None, 1)
+    assert len(servers[provider].requests) == 3
+
+    servers[provider].requests.clear()
+    result = ask(provider, *[Status(503)] * 3, json.dumps(GOOD))
+    assert outcome(result) == ("FALLBACK", "LLM_ERROR", 1)
+    assert len(servers[provider].requests) == 3
+
+
+@pytest.mark.parametrize("provider", BOTH)
+def test_again3_a_wrong_draft_is_still_rewritten_only_once(ask, servers, provider):
+    bad, good = json.dumps(BAD), json.dumps(GOOD)
+
+    # Each of the two drafts may be asked for again.
+    result = ask(provider, Status(503), bad, Status(503), Status(503), good)
+    assert outcome(result) == ("VERIFIED", None, 2)
+    assert len(servers[provider].requests) == 5
+    assert ["<problems>" in servers[provider].prompt(n) for n in range(5)] == [
+        False, False, True, True, True,
+    ]  # fmt: skip
+
+    # But an error in between is no reason for a third draft.
+    servers[provider].requests.clear()
+    result = ask(provider, Status(503), bad, Status(503), bad, good)
+    assert outcome(result) == ("FALLBACK", "VERIFICATION_FAILED", 2)
+    assert len(servers[provider].requests) == 4
+
+
+@pytest.mark.parametrize(
+    ("trouble", "reason"),
+    [(Status(429), "LLM_ERROR"), (Status(404), "LLM_ERROR"), (DROP, "LLM_ERROR"),
+     (HANG, "LLM_TIMEOUT")],
+    ids=["429", "404", "drop", "hang"],
+)  # fmt: skip
+@pytest.mark.parametrize("provider", BOTH)
+def test_again4_another_error_ends_it_at_once(ask, servers, provider, trouble, reason):
+    seconds = "0.5" if trouble is HANG else "10"
+
+    result = ask(provider, Status(503), trouble, json.dumps(GOOD), LLM_TIMEOUT_SEC=seconds)
+
+    assert outcome(result) == ("FALLBACK", reason, 1)
+    assert len(servers[provider].requests) == 2
+
+
+@pytest.mark.parametrize("provider", BOTH)
+def test_again5_the_log_has_one_line_for_each_time(ask, caplog, provider):
+    with caplog.at_level(logging.DEBUG):
+        ask(provider, Status(503), Status(500), json.dumps(GOOD))
+
+    lines = [r.getMessage() for r in caplog.records if "asking again" in r.getMessage()]
+    assert lines == [
+        f"{ALERT_ID}: {provider} answered HTTP 503, asking again in a moment (1 of 2)",
+        f"{ALERT_ID}: {provider} answered HTTP 500, asking again in a moment (2 of 2)",
+    ]
+    # LangGraph has a line of its own, with the text of the error. It must not appear.
+    assert "is not good" not in caplog.text and KEY not in caplog.text
 
 
 # --- json: how the answer is asked for and read ---------------------------
@@ -778,7 +867,7 @@ def test_an_llm_is_what_the_workflow_expects(servers):
 def test_show1_the_log_gives_the_http_code_but_not_the_error_text(ask, caplog, provider, code):
     # 503 means "too busy, try later" and 400 means "the request is wrong". Both may
     # arrive as the same kind of error, so the kind alone does not tell what to do.
-    ask(provider, Status(code))
+    ask(provider, *[Status(code)] * 3)  # 503 is asked again twice
 
     (line,) = [r.message for r in caplog.records if "the LLM call failed" in r.message]
     assert line.endswith(f" (HTTP {code})")

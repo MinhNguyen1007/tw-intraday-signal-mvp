@@ -1,8 +1,8 @@
 """Connect the language model chosen in .env: Gemini, Ollama or none.
 
 Both are asked in the same way: one prompt, one HTTP request, one answer. There is no
-retry and no switch to the other provider. Whatever goes wrong during a request is
-raised, and the workflow in report.py then writes the template report.
+switch to the other provider. Whatever goes wrong during a request is raised, and the
+workflow in report.py then asks again or writes the template report.
 """
 
 import json
@@ -101,7 +101,10 @@ def _address(text: str) -> str:
 
 # The libraries are imported only when they are needed: together they take seconds to load.
 #
-# Neither of the two gets a time limit of its own. The workflow stops the whole call after
+# Neither of the two asks again on its own. The workflow does that, and two layers would
+# multiply: 3 requests of ours times 6 of the Google library are 18.
+#
+# Neither gets a time limit of its own. The workflow stops the whole request after
 # LLM_TIMEOUT_SEC, while a limit in the library may only count the silence between two pieces.
 #
 # Neither gets a temperature. Google asks not to send one, and an Ollama model can bring
@@ -114,7 +117,7 @@ def _gemini(model: str, key: str):
     return ChatGoogleGenerativeAI(
         model=model,
         google_api_key=key,
-        max_retries=1,  # one attempt in total, the library's own default is 6
+        max_retries=1,  # one request in total, the library's own default is 6
         temperature=None,  # otherwise the library sends 0.7 for some models
         client_args={"follow_redirects": False},  # a redirect would be a second request
         use_interactions_api=False,  # still in beta, and a variable could switch it on

@@ -4,7 +4,8 @@
     python -m app.try_llm --all    all alerts, one line each
     python -m app.try_llm --show   also every draft of the LLM and why it was rejected
 
-Each alert costs one request, or two if the first answer is wrong.
+Each alert costs one request, or two if the first answer is wrong. That is the number behind
+"calls". While the service is overloaded each of them is repeated up to twice, see the log.
 """
 
 import argparse

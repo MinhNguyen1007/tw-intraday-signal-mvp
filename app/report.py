@@ -7,6 +7,9 @@
     draft, error or timeout    -> fallback -> END
     news_filter, no usable LLM -> fallback -> END
 
+If the service of the LLM is overloaded, the draft node asks again before it gives up. That
+is the same request once more, not a rewrite.
+
 The LLM only writes sentences. Python chooses the news, checks every number, builds
 the Markdown, and writes a fixed template report when the LLM cannot be used.
 """
@@ -21,7 +24,8 @@ from typing import Annotated, Literal, TypedDict
 from langgraph.errors import NodeError, NodeTimeoutError
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
-from langgraph.types import Command
+from langgraph.runtime import Runtime
+from langgraph.types import Command, RetryPolicy
 from pydantic import (
     AfterValidator,
     BaseModel,
@@ -72,7 +76,7 @@ class LLM:
     # Takes the prompt and returns the parsed JSON answer, or the raw text if it is not
     # JSON. It must be a real async function: the timeout cannot stop a blocking call.
     write: Callable[..., Awaitable[object]]
-    timeout_sec: float  # for one call
+    timeout_sec: float  # for one request
     # True for a provider that can hold the LLM to a JSON schema. `write` then gets the
     # schema as a second argument.
     takes_schema: bool = False
@@ -384,7 +388,7 @@ class DraftState(TypedDict):
 
     alert: dict
     allowed_news: list[dict]
-    attempts: int  # LLM calls so far
+    attempts: int  # drafts so far, a request that was repeated counts once
     claims: list[dict] | None  # None if the last answer had the wrong structure
     problems: list[Problem]  # what was wrong with the last answer
 
@@ -527,8 +531,28 @@ def after_verify(state: State) -> str:
     return "draft" if state["attempts"] < MAX_ATTEMPTS else "fallback"
 
 
+def _is_temporary(error: Exception) -> bool:
+    """True if the service had a trouble of its own that may be over in a moment.
+
+    Not for 429, a wrong key or a wrong model name, which would only fail again, and not for a
+    timeout, which has cost enough time already.
+    """
+    return _http_code(error) in (500, 502, 503, 504)
+
+
+# The only place that asks again: the libraries in llm.py are told not to. Three requests in
+# total, with a pause of 5 s and then 10 s, each up to 1 s longer by chance. Google's own
+# library also spreads its attempts over about 15 s. LLM_TIMEOUT_SEC starts anew with every
+# request and does not count the pauses.
+RETRY = RetryPolicy(initial_interval=5, backoff_factor=2, max_attempts=3, retry_on=_is_temporary)
+
+# LangGraph writes the whole error into the log when it asks again, and that may contain the
+# API key. The draft node has a line of its own instead.
+logging.getLogger("langgraph.pregel._retry").addFilter(lambda record: False)
+
+
 def draft_failed(state: State, error: NodeError) -> Command:
-    """The LLM gave no answer at all. A rewrite cannot repair that, so do not ask again."""
+    """The LLM gave no answer at all. A rewrite cannot repair that, so use the template."""
     timed_out = isinstance(error.error, NodeTimeoutError | TimeoutError)
     # Only the type and the code: the text of an HTTP error may contain the API key.
     code = _http_code(error.error)
@@ -567,12 +591,27 @@ def build_graph(
 ) -> CompiledStateGraph:
     usable = isinstance(llm, LLM)
 
-    async def draft(state: DraftState) -> dict:
+    async def ask(state: DraftState) -> object:
         prompt = build_prompt(state)
         if llm.takes_schema:
-            answer = await llm.write(prompt, answer_schema(state["alert"], state["allowed_news"]))
-        else:
-            answer = await llm.write(prompt)
+            return await llm.write(prompt, answer_schema(state["alert"], state["allowed_news"]))
+        return await llm.write(prompt)
+
+    async def draft(state: DraftState, runtime: Runtime) -> dict:
+        try:
+            answer = await ask(state)
+        except Exception as error:
+            number, last = runtime.execution_info.node_attempt, RETRY.max_attempts
+            if _is_temporary(error) and number < last:
+                logger.warning(
+                    "%s: %s answered HTTP %d, asking again in a moment (%d of %d)",
+                    state["alert"]["alert_id"],
+                    llm.provider,
+                    _http_code(error),
+                    number,
+                    last - 1,
+                )
+            raise  # LangGraph asks again, or calls draft_failed
         attempts = state["attempts"] + 1
         try:
             claims = _Answer.model_validate(answer).model_dump()["claims"]
@@ -615,7 +654,11 @@ def build_graph(
     graph.add_node("input", check_input)
     graph.add_node("news_filter", filter_news)
     graph.add_node(
-        "draft", draft, timeout=llm.timeout_sec if usable else None, error_handler=draft_failed
+        "draft",
+        draft,
+        timeout=llm.timeout_sec if usable else None,
+        retry_policy=RETRY,
+        error_handler=draft_failed,
     )
     graph.add_node("verify", check)
     graph.add_node("fallback", fallback)

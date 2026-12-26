@@ -31,6 +31,7 @@ from websockets.sync.client import connect
 
 import app.api
 import app.replay
+import app.report
 from app.api import Settings, app as fastapi_app, get_settings
 from app.bot import MockBot
 from app.llm import InvalidSettings
@@ -504,6 +505,86 @@ def test_queue14_a_failed_replay_leaves_no_alert_waiting(server, monkeypatch):
         SECOND_ALERT,
         "NO_REPORT",
     )
+
+
+# --- The queue while the LLM is overloaded --------------------------------
+
+
+class Overloaded(Exception):
+    """What a library raises when the service answers HTTP 503."""
+
+    code = 503
+
+
+def overloaded(alert):
+    raise Overloaded
+
+
+@pytest.fixture
+def pause(monkeypatch):
+    """Set the pause before asking again, in real seconds."""
+
+    def _pause(seconds):
+        policy = app.report.RETRY._replace(initial_interval=seconds, jitter=False)
+        monkeypatch.setattr(app.report, "RETRY", policy)
+
+    return _pause
+
+
+def test_queue18_waiting_to_ask_again_does_not_hold_up_the_replay(running, pause):
+    pause(60)
+    llm = FakeLLM(answer=overloaded)
+    with running(llm=llm.llm) as server:
+        started = time.monotonic()
+        server.start(speed=60)
+        server.wait(269.9)
+        assert server.replay()["status"] == "RUNNING"
+        server.wait(270)  # 16,200 s / 60, as without any LLM
+        assert server.replay()["status"] == "FINISHED"
+        until(lambda: llm.asked)
+        assert statuses(server) == dict.fromkeys(SEVEN_ALERTS, "WAITING_REPORT") | {
+            FIRST_ALERT: "GENERATING"
+        }
+        assert time.monotonic() - started < 30  # the pause alone would take 60
+
+    assert llm.asked == [FIRST_ALERT]
+
+
+def test_queue19_starting_again_cancels_what_waits_to_ask_again(running, pause):
+    pause(0.3)
+    llm = FakeLLM(answer=overloaded)
+    with running(llm=llm.llm) as server:
+        server.start()
+        server.wait(270)
+        until(lambda: llm.asked)
+
+        server.start()
+        assert server.alerts() == []
+        time.sleep(1)  # 0.3 s and 0.6 s would be over by now
+        assert llm.asked == [FIRST_ALERT]
+
+        llm.answer = correct_answer
+        server.finish()
+        assert {alert["verification_status"] for alert in server.alerts()} == {"VERIFIED"}
+
+    assert llm.asked == [FIRST_ALERT, *SEVEN_ALERTS]
+
+
+def test_queue20_the_server_stops_at_once_and_writes_the_report_after_a_restart(running, pause):
+    pause(60)
+    llm = FakeLLM(answer=overloaded)
+    with running(llm=llm.llm) as server:
+        server.start()
+        server.wait(270)
+        until(lambda: llm.asked)
+        stopping_at = time.monotonic()
+    assert time.monotonic() - stopping_at < 5
+    assert llm.asked == [FIRST_ALERT]
+
+    llm.answer = correct_answer
+    with running(llm=llm.llm) as server:
+        server.settle()
+        assert set(server.report_statuses()) == {"DONE"}
 
 
 # --- The provider ---------------------------------------------------------

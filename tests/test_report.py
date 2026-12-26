@@ -595,6 +595,59 @@ def test_try10_the_steps_of_the_graph(answers, path):
     assert [step for step in steps if not step.startswith("__")] == path
 
 
+class Overloaded(Exception):
+    """What a library raises when the service answers HTTP 503."""
+
+    code = 503
+
+
+class FastLoop(asyncio.SelectorEventLoop):
+    """An event loop in which waiting takes no real time: its clock jumps to the next alarm."""
+
+    skipped = 0.0
+
+    def time(self):
+        return super().time() + self.skipped
+
+    def _run_once(self):
+        if self._scheduled and not self._ready:
+            self.skipped += max(self._scheduled[0].when() - self.time(), 0)
+        super()._run_once()
+
+
+def test_try11_the_pauses_before_asking_again_get_longer():
+    asked_at = []
+
+    def overloaded(prompt):
+        asked_at.append(asyncio.get_running_loop().time())
+        raise Overloaded
+
+    fake = FakeLLM(overloaded, overloaded, overloaded, GOOD)
+    with asyncio.Runner(loop_factory=FastLoop) as runner:
+        result = runner.run(write_report(ALERT, NEWS, fake.llm))
+
+    assert outcome(result) == ("FALLBACK", "LLM_ERROR", 1)
+    first, second, third = asked_at
+    # 5 s, then 5 * 2 = 10 s. LangGraph adds up to one second by chance, so that many clients
+    # do not all come back at the same moment.
+    assert 5 <= second - first < 6.1
+    assert 10 <= third - second < 11.1
+
+
+def test_try12_the_pause_does_not_count_as_waiting_for_the_llm():
+    # 5 s of pause with a limit of 3 s for one answer. Each request has the full 3 s.
+    async def takes_two_seconds():
+        await asyncio.sleep(2)
+        return GOOD
+
+    fake = FakeLLM(Overloaded(), lambda prompt: takes_two_seconds(), timeout_sec=3)
+    with asyncio.Runner(loop_factory=FastLoop) as runner:
+        result = runner.run(write_report(ALERT, NEWS, fake.llm))
+
+    assert outcome(result) == ("VERIFIED", None, 1)
+    assert fake.calls == 2
+
+
 # --- ask: the prompt ------------------------------------------------------
 
 
