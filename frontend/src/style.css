@@ -403,9 +403,51 @@ fieldset:disabled input {
   font-variant-numeric: tabular-nums;
 }
 
-.counts .meaning {
-  color: var(--soft);
-  font-size: 0.87rem;
+/* --- Hidden notes --- */
+
+.note {
+  position: relative;
+  cursor: help;
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+/* A line below a dash would look like an equals sign, and a badge has its own frame. */
+.alerts td .note,
+.verdict .note {
+  text-decoration: none;
+}
+
+/* The gap to the label belongs to the note, so the mouse can reach the text to select it. */
+.note-text {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 10;
+  width: max-content;
+  max-width: min(280px, calc(100vw - 16px));
+  padding-block: 6px;
+  cursor: auto;
+}
+
+.note-text[data-above='true'] {
+  top: auto;
+  bottom: 100%;
+}
+
+.note-text span {
+  display: block;
+  background: var(--band);
+  border-radius: 6px;
+  color: var(--band-ink);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: normal;
+  line-height: 1.4;
+  padding: 6px 10px;
+  text-align: left;
+  white-space: normal;
 }
 
 /* --- Alerts and report --- */
@@ -528,7 +570,7 @@ fieldset:disabled input {
 }
 
 .alerts .strong,
-.alerts .return {
+.alerts td.return {
   font-weight: 600;
 }
 
@@ -584,26 +626,17 @@ fieldset:disabled input {
 }
 
 .verdict {
-  border-left: 3px solid;
-  margin-block: 12px;
-  padding: 2px 0 2px 12px;
-}
-
-.verdict[data-verdict='VERIFIED'] {
-  border-color: var(--good);
-}
-.verdict[data-verdict='FALLBACK'] {
-  border-color: #d9a032;
+  color: var(--soft);
+  margin-block: 12px 4px;
 }
 
 .verdict .badge {
-  font-size: 0.93rem;
-  margin-bottom: 4px;
+  margin-right: 4px;
 }
 
 .report .label {
-  font-weight: 600;
-  margin-top: 8px;
+  color: var(--soft);
+  font-size: 0.87rem;
 }
 
 .claims {
@@ -613,7 +646,7 @@ fieldset:disabled input {
 
 .claims li {
   border-top: 1px solid #edf1f4;
-  padding-block: 9px;
+  padding-block: 7px;
 }
 
 .claims li:first-child {
@@ -627,7 +660,11 @@ fieldset:disabled input {
 
 .sources {
   color: var(--soft);
-  font-size: 0.87rem;
+  font-size: 0.8rem;
+}
+
+.sources code {
+  font-size: 0.75rem;
 }
 
 code {
@@ -688,11 +725,24 @@ code {
 
   /* No room for twelve columns: every alert becomes a block of four lines. */
   .alerts,
+  .alerts thead,
   .alerts tbody {
     display: block;
   }
-  .alerts thead {
+  /* Every block names its cells itself. Of the header only the two hidden notes are left. */
+  .alerts thead tr {
+    display: flex;
+    gap: 20px;
+    border-bottom: 1px solid var(--line);
+    padding: 0 12px 8px;
+  }
+  .alerts th:not(.return) {
     display: none;
+  }
+  .alerts th.return {
+    flex: none;
+    border: 0;
+    padding: 0;
   }
   .alerts tbody tr {
     display: flex;

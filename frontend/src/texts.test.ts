@@ -29,7 +29,7 @@ test('text1: no text is empty or was left in English', () => {
 
 test('text2: English texts are English', () => {
   for (const [name, english] of Object.entries(EN)) {
-    expect(english, name).toMatch(/^[\x20-\x7e…]*$/) // plain letters, no Vietnamese ones
+    expect(english, name).toMatch(/^[\x20-\x7e…·]*$/) // plain letters, no Vietnamese ones
   }
 })
 
@@ -45,17 +45,24 @@ test('text3: the words of the trade are not translated', () => {
   }
 })
 
-test('text4: both languages say that this is no trading advice', () => {
-  expect(TEXTS.en.notice).toBe('Simulated data for internal research. Not trading advice.')
-  expect(TEXTS.vi.notice).toBe(
-    'Dữ liệu mô phỏng cho nghiên cứu nội bộ. Không phải lời khuyên giao dịch.',
-  )
+test('text4: both languages say that the data is simulated', () => {
+  expect(TEXTS.en.notice).toBe('Internal research · Simulated data')
+  expect(TEXTS.vi.notice).toBe('Nghiên cứu nội bộ · Dữ liệu mô phỏng')
 })
 
 test('text5: no problem shows a code or the words of a program', () => {
   for (const { problems } of Object.values(TEXTS)) {
     for (const problem of Object.values(problems)) {
       expect(problem).not.toMatch(/\d{3}(?!\.)|error|detail|fetch|[{}[\]]/i)
+    }
+  }
+})
+
+test('text8: a text is a label or a short sentence, not a lesson', () => {
+  // The longest ones say why a message failed and what to do about it.
+  for (const texts of [EN, VI]) {
+    for (const [name, text] of Object.entries(texts)) {
+      expect(text.length, `${name}: ${text}`).toBeLessThanOrEqual(name.startsWith('deliveryErrors') ? 125 : 75)
     }
   }
 })
@@ -74,16 +81,16 @@ test('text7: a failed message is explained without codes, and says what to do', 
 // Every reason app/replay.py can give for a failed replay. The server only speaks English.
 describe('text6: why a replay failed', () => {
   test.each([
-    ['ticks.csv was not found', 'không tìm thấy ticks.csv'],
+    ['ticks.csv was not found', 'Không tìm thấy ticks.csv'],
     ['ticks.csv has no rows', 'ticks.csv không có dòng dữ liệu nào'],
     ['ticks.csv is missing the column bid1, ask1', 'ticks.csv thiếu cột bid1, ask1'],
-    ['news.json cannot be read (JSONDecodeError)', 'không đọc được news.json (JSONDecodeError)'],
+    ['news.json cannot be read (JSONDecodeError)', 'Không đọc được news.json (JSONDecodeError)'],
     ['ticks.csv has no row inside the session', 'ticks.csv không có dòng nào trong giờ giao dịch'],
-    ['news.json is not a list of news', 'news.json không phải là một danh sách tin'],
+    ['news.json is not a list of news', 'news.json không phải danh sách tin'],
     ['news.json: item 2 has no valid headline', 'news.json: tin thứ 2 không có headline hợp lệ'],
     [
       'Unexpected error: OSError. See the server log.',
-      'lỗi ngoài dự kiến (OSError). Hãy xem log của server.',
+      'Lỗi ngoài dự kiến (OSError). Xem log của server.',
     ],
   ])('%s', (english, vietnamese) => {
     expect(TEXTS.vi.reason(english)).toBe(vietnamese)

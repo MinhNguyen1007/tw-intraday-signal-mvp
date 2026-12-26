@@ -34,6 +34,7 @@ export function ReplayControl({ replay, live, t }: Props) {
   }
 
   const running = replay?.status === 'RUNNING'
+  const reason = replay && explainStop(replay, t)
   // Another tab may have started this replay with another speed.
   const shown = running && replay.speed !== null ? choiceOf(replay.speed) : choice
 
@@ -60,7 +61,7 @@ export function ReplayControl({ replay, live, t }: Props) {
     <form className="panel control" onSubmit={submit} noValidate>
       <div className="status" data-status={replay?.status}>
         <p className="name">{replay ? t.status[replay.status] : '–'}</p>
-        <p>{replay ? describe(replay, t) : t.waiting}</p>
+        {reason && <p>{reason}</p>}
       </div>
 
       <fieldset disabled={!live || running || sending}>
@@ -118,14 +119,9 @@ function choiceOf(speed: number): Choice {
   return PRESETS.includes(text) ? { option: text, custom: '' } : { option: CUSTOM, custom: text }
 }
 
-function describe({ status, speed, error }: Replay, t: Texts): string {
-  switch (status) {
-    case 'RUNNING':
-      return t.meaning.RUNNING(String(speed))
-    case 'FAILED':
-      // Some reasons end with a full stop, others do not. The sentence brings its own.
-      return t.meaning.FAILED((error === null ? t.noReason : t.reason(error)).replace(/\.$/, ''))
-    default:
-      return t.meaning[status]
-  }
+/** Why the replay did not reach the end of the day, or null if nothing went wrong. */
+function explainStop({ status, error }: Replay, t: Texts): string | null {
+  if (status === 'INTERRUPTED') return t.interrupted
+  if (status === 'FAILED') return error === null ? t.noReason : t.reason(error)
+  return null
 }

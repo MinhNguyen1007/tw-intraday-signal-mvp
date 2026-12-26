@@ -1,6 +1,7 @@
 import type { View } from './feed.ts'
 import { type Zone, formatClock, formatCount, formatDate } from './format.ts'
 import type { Replay } from './messages.ts'
+import { Note } from './Note.tsx'
 import { ReplayControl } from './ReplayControl.tsx'
 import { Results } from './Results.tsx'
 import { type Language, LANGUAGES, TEXTS, type Texts } from './texts.ts'
@@ -92,18 +93,19 @@ function Clock(props: { city: string; offset: string; zone: Zone; time: string |
 
 function Counts({ replay, t: { counts: t } }: { replay: Replay | null; t: Texts }) {
   const counts = [
-    ['clean', t.clean, replay?.clean_ticks, t.cleanMeaning],
-    ['dirty', t.dirty, replay?.dirty_ticks, t.dirtyMeaning],
-    ['flagged', t.flagged, replay?.flagged_ticks, t.flaggedMeaning],
-    ['suppressed', t.suppressed, replay?.suppressed_alerts, t.suppressedMeaning],
+    ['clean', t.clean, replay?.clean_ticks, t.cleanNote],
+    ['dirty', t.dirty, replay?.dirty_ticks, t.dirtyNote],
+    ['flagged', t.flagged, replay?.flagged_ticks, t.flaggedNote],
+    ['suppressed', t.suppressed, replay?.suppressed_alerts, t.suppressedNote],
   ] as const
   return (
     <dl className="panel counts">
-      {counts.map(([key, label, count, meaning]) => (
+      {counts.map(([key, label, count, note]) => (
         <div key={key}>
-          <dt>{label}</dt>
+          <dt>
+            <Note text={note}>{label}</Note>
+          </dt>
           <dd className="number">{count === undefined ? '–' : formatCount(count)}</dd>
-          <dd className="meaning">{meaning}</dd>
         </div>
       ))}
     </dl>

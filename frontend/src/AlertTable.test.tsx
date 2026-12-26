@@ -29,34 +29,41 @@ test('table1: the seven alerts of the sample day, as in the table of docs/PLAN.m
   expect(table.rows).toEqual([
     ['09:15:10 08:15:10', '2330', 'BUY', 'Large print', '1,500', 'Sold', '1,060', '1,050', '-0.9434%', '-1.5081%', 'FALLBACK', 'Mock'],
     ['09:45:07 08:45:07', '2317', 'BUY', 'Split order', '9,000', 'Sold', '186.5', '185', '-0.8043%', '-1.3698%', 'FALLBACK', 'Mock'],
-    ['10:20:00 09:20:00', '2330', 'SELL', 'Large print', '2,000', 'Not simulated', '', '', '', '', 'FALLBACK', 'Mock'],
-    ['11:05:18 10:05:18', '2317', 'SELL', 'Split order', '9,000', 'Not simulated', '', '', '', '', 'FALLBACK', 'Mock'],
+    ['10:20:00 09:20:00', '2330', 'SELL', 'Large print', '2,000', '–', '–', '–', '–', '–', 'FALLBACK', 'Mock'],
+    ['11:05:18 10:05:18', '2317', 'SELL', 'Split order', '9,000', '–', '–', '–', '–', '–', 'FALLBACK', 'Mock'],
     ['11:40:00 10:40:00', '2317', 'BUY', 'Large print', '6,000', 'Sold', '189.5', '188.5', '-0.5277%', '-1.0948%', 'FALLBACK', 'Mock'],
     ['12:30:09 11:30:09', '2330', 'BUY', 'Split order', '1,500', 'Sold', '1,080', '1,075', '-0.4630%', '-1.0304%', 'FALLBACK', 'Mock'],
     ['13:25:00 12:25:00', '2330', 'BUY', 'Large print', '1,000', 'Sold', '1,085', '1,080', '-0.4608%', '-1.0283%', 'FALLBACK', 'Mock'],
   ])
 })
 
-test('table2: a trade without a result shows nothing instead of zero', () => {
+test('table2: a trade without a result shows a dash instead of zero', () => {
   const [raised, holding] = open([RAISED, HOLDING]).rows
   // Trade, entry, exit, gross, net, report, Telegram
-  expect(raised!.slice(5)).toEqual(['Waiting to buy', '', '', '', '', 'Waiting for trade', 'Mock'])
-  expect(holding!.slice(5)).toEqual(['Holding', '1,060', '', '', '', 'Waiting for trade', 'Mock'])
+  expect(raised!.slice(5)).toEqual(['Waiting to buy', '–', '–', '–', '–', 'Waiting for trade', 'Mock'])
+  expect(holding!.slice(5)).toEqual(['Holding', '1,060', '–', '–', '–', 'Waiting for trade', 'Mock'])
 })
 
-test('table3: an alert that is no BUY says that it is not simulated', () => {
+test('table3: an alert that is no BUY has dashes, and a hidden note that says why', () => {
   const nothing = { status: 'NOT_SIMULATED', entry_price: null, exit_price: null }
   const none = { gross_return_pct: null, net_return_pct: null }
-  const { rows } = open([
+  const { rows, page } = open([
     alertWith({ side: 'SELL_AGGRESSIVE' }, { ...nothing, ...none }),
     alertWith({ side: 'UNKNOWN' }, { ...nothing, ...none }),
     alertWith({}, { ...nothing, ...none, status: 'NO_ENTRY' }),
   ])
   expect(rows.map((row) => [row[2], ...row.slice(5, 10)])).toEqual([
-    ['SELL', 'Not simulated', '', '', '', ''],
-    ['UNKNOWN', 'Not simulated', '', '', '', ''],
-    ['BUY', 'Not bought', '', '', '', ''], // raised so late that no tick was left to buy at
+    ['SELL', '–', '–', '–', '–', '–'],
+    ['UNKNOWN', '–', '–', '–', '–', '–'],
+    ['BUY', 'Not bought', '–', '–', '–', '–'], // raised so late that no tick was left to buy at
   ])
+  const notes = [...page.querySelectorAll('tbody tr')].map((row) =>
+    [...row.querySelectorAll('[aria-description]')].map((note) => note.getAttribute('aria-description')),
+  )
+  const five = Array(5).fill('Long-only simulation')
+  expect(notes).toEqual([five, five, []])
+  // Five notes that say the same are one stop for the Tab key, not five.
+  expect(page.querySelectorAll('tbody tr:first-child [tabindex="0"]')).toHaveLength(1)
 })
 
 test('table4: gains and losses differ by their sign, not only by color', () => {
@@ -82,9 +89,9 @@ test('table5: the page shows the numbers of the server and calculates none', () 
 
 test('table6: the report column says how far the report is', () => {
   const states = [
-    ['WAITING_TRADE', null, 'Waiting for trade', 'Chờ lệnh xong'],
-    ['WAITING_REPORT', null, 'In the queue', 'Chờ đến lượt'],
-    ['GENERATING', null, 'Being written', 'Đang viết'],
+    ['WAITING_TRADE', null, 'Waiting for trade', 'Chờ đóng lệnh'],
+    ['WAITING_REPORT', null, 'Queued', 'Chờ đến lượt'],
+    ['GENERATING', null, 'Writing', 'Đang viết'],
     ['FAILED', null, 'Failed', 'Bị lỗi'],
     ['NO_REPORT', null, 'No report', 'Không có'],
     ['DONE', 'VERIFIED', 'VERIFIED', 'VERIFIED'],
@@ -104,9 +111,9 @@ test('table7: in Vietnamese the words change, the codes and numbers do not', () 
   ])
   expect(table.rows).toEqual([
     ['09:45:07 08:45:07', '2317', 'BUY', 'Chia nhỏ', '9,000', 'Đã bán', '186.5', '185', '-0.8043%', '-1.3698%', 'FALLBACK', 'Giả lập'],
-    ['10:20:00 09:20:00', '2330', 'SELL', 'Lệnh lớn', '2,000', 'Không mô phỏng', '', '', '', '', 'FALLBACK', 'Giả lập'],
-    ['09:15:10 08:15:10', '2330', 'BUY', 'Lệnh lớn', '1,500', 'Chờ mua', '', '', '', '', 'Chờ lệnh xong', 'Giả lập'],
-    ['09:15:10 08:15:10', '2330', 'BUY', 'Lệnh lớn', '1,500', 'Đang giữ', '1,060', '', '', '', 'Chờ lệnh xong', 'Giả lập'],
+    ['10:20:00 09:20:00', '2330', 'SELL', 'Lệnh lớn', '2,000', '–', '–', '–', '–', '–', 'FALLBACK', 'Giả lập'],
+    ['09:15:10 08:15:10', '2330', 'BUY', 'Lệnh lớn', '1,500', 'Chờ mua', '–', '–', '–', '–', 'Chờ đóng lệnh', 'Giả lập'],
+    ['09:15:10 08:15:10', '2330', 'BUY', 'Lệnh lớn', '1,500', 'Đang giữ', '1,060', '–', '–', '–', 'Chờ đóng lệnh', 'Giả lập'],
   ])
 })
 
@@ -128,7 +135,7 @@ test('table10: the last column says how far the Telegram message is', () => {
     ['PENDING', null, 'Waiting', 'Đang chờ'],
     ['SENT', null, 'Sent', 'Đã gửi'],
     ['MOCK', null, 'Mock', 'Giả lập'],
-    ['FAILED', 'WRONG_TOKEN', 'Failed', 'Gửi hỏng'],
+    ['FAILED', 'WRONG_TOKEN', 'Failed', 'Gửi lỗi'],
   ] as const
   const alerts = states.map(([delivery_status, delivery_error]) =>
     alertWith({ delivery_status, delivery_error }),
@@ -136,8 +143,27 @@ test('table10: the last column says how far the Telegram message is', () => {
   const { rows, page } = open(alerts)
   expect(rows.map((row) => row.at(-1))).toEqual(states.map((state) => state[2]))
   expect(open(alerts, 'vi').rows.map((row) => row.at(-1))).toEqual(states.map((state) => state[3]))
-  // The reason is a sentence and too long for a column. It appears under the mouse, and in
-  // the panel next to the table (telegram1).
-  const cell = [...page.querySelectorAll('td:last-child')].at(-1)!
-  expect(cell.getAttribute('title')).toContain('Check TELEGRAM_BOT_TOKEN')
+  // The reason is a sentence and too long for a column. It is a hidden note here, and stands
+  // in the panel next to the table (telegram1).
+  const notes = [...page.querySelectorAll('td:last-child')].map((cell) =>
+    cell.querySelector('[aria-description]')?.getAttribute('aria-description'),
+  )
+  expect(notes.slice(0, 3)).toEqual([undefined, undefined, undefined])
+  expect(notes[3]).toContain('Check TELEGRAM_BOT_TOKEN')
+})
+
+test('table11: hidden notes say what gross and net are', () => {
+  const notes = (language: Language) =>
+    [...open(SAMPLE_DAY, language).page.querySelectorAll('th [aria-description]')].map((note) => [
+      note.textContent,
+      note.getAttribute('aria-description'),
+    ])
+  expect(notes('en')).toEqual([
+    ['Gross', 'Price change only, before costs'],
+    ['Net', 'After commission, tax and slippage'],
+  ])
+  expect(notes('vi')).toEqual([
+    ['Gross', 'Chỉ tính chênh lệch giá, chưa trừ chi phí'],
+    ['Net', 'Đã trừ phí giao dịch, thuế và trượt giá'],
+  ])
 })

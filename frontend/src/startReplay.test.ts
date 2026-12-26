@@ -33,19 +33,19 @@ test('start1: the speed is sent as a number', async () => {
 test('start2: a replay is already running (409)', async () => {
   serverAnswers(409, { detail: 'A replay is already running.' })
   expect(await answerTo(60)).toBe(
-    'A replay is already running. Wait until it has finished, then start a new one.',
+    'A replay is already running. Wait until it has finished.',
   )
 })
 
 test('start3: the server does not accept the speed (422)', async () => {
   serverAnswers(422, { detail: [{ loc: ['body', 'speed'], msg: '...', type: 'greater_than' }] })
-  expect(await answerTo(60)).toBe('Enter a speed above 0, for example 120.')
+  expect(await answerTo(60)).toBe('Enter a speed above 0, e.g. 120.')
 })
 
 test('start4: the server cannot be reached', async () => {
   vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
   expect(await answerTo(60)).toBe(
-    'The server cannot be reached. Check that it is running, then try again.',
+    'Server unreachable. Check that it is running, then try again.',
   )
 })
 
@@ -53,7 +53,7 @@ test('start4: the server cannot be reached', async () => {
 test.each([500, 502, 404])('start5: any other answer (%i)', async (status) => {
   serverAnswers(status)
   expect(await answerTo(60)).toBe(
-    'The server could not start the replay. Its log says why.',
+    'The replay could not be started. See the server log.',
   )
 })
 
@@ -65,9 +65,9 @@ test('start6: no message shows a code or the words of a program', async () => {
 })
 
 test.each([
-  [409, 'Đang có một replay chạy. Hãy đợi replay đó xong rồi mới chạy lại.'],
-  [422, 'Hãy nhập tốc độ lớn hơn 0, ví dụ 120.'],
-  [500, 'Server không chạy được replay. Xem lý do trong log của server.'],
+  [409, 'Đang có replay khác chạy. Đợi chạy xong rồi thử lại.'],
+  [422, 'Nhập tốc độ lớn hơn 0, ví dụ 120.'],
+  [500, 'Không chạy được replay. Xem log của server.'],
 ])('start7: the answer %i in Vietnamese', async (status, sentence) => {
   serverAnswers(status)
   expect(await answerTo(60, 'vi')).toBe(sentence)
@@ -76,6 +76,6 @@ test.each([
 test('start8: a server that cannot be reached, in Vietnamese', async () => {
   vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
   expect(await answerTo(60, 'vi')).toBe(
-    'Không kết nối được tới server. Hãy kiểm tra xem server có đang chạy không, rồi thử lại.',
+    'Không kết nối được server. Kiểm tra server đã chạy chưa, rồi thử lại.',
   )
 })

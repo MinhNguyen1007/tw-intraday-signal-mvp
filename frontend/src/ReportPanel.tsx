@@ -3,7 +3,11 @@ import { SIDES } from './AlertTable.tsx'
 import { formatClock, formatDate } from './format.ts'
 import { loadReport } from './loadReport.ts'
 import type { Alert, CitedNews, Report } from './messages.ts'
-import { type Language, TEXTS, type Texts, explainDelivery, explainReason } from './texts.ts'
+import { Note } from './Note.tsx'
+import { type Language, TEXTS, type Texts, explainFailure, explainReason } from './texts.ts'
+
+/** What every report says, see LABEL in app/report.py. It is shown even before one is open. */
+const LABEL = 'Internal simulated research note, not trading advice.'
 
 interface Props {
   alert: Alert | null // the one that is open
@@ -15,6 +19,7 @@ interface Props {
 export function ReportPanel({ alert, live, language }: Props) {
   const t = TEXTS[language]
   const panel = useRef<HTMLElement>(null)
+  const { report, tryAgain } = useReport(alert, live)
   const alertId = alert?.alert_id
 
   useEffect(() => {
@@ -25,6 +30,9 @@ export function ReportPanel({ alert, live, language }: Props) {
   return (
     <section className="panel report" ref={panel}>
       <h2>{t.report}</h2>
+      <p className="label" lang="en">
+        {typeof report === 'object' ? report.label : LABEL}
+      </p>
       {alert ? (
         <>
           <p className="subject">
@@ -35,17 +43,21 @@ export function ReportPanel({ alert, live, language }: Props) {
             <br />
             <Times time={alert.timestamp_tst} />
           </p>
-          <p className="hint delivery">
-            Telegram:{' '}
-            <strong data-delivery={alert.delivery_status}>{t.delivery[alert.delivery_status]}.</strong>{' '}
-            {explainDelivery(alert, t)}
-          </p>
+          <Delivery alert={alert} t={t} />
           <div aria-live="polite">
-            {alert.report_status === 'DONE' ? (
-              // The key makes a new one for every alert, so nothing of the last one can stay.
-              <Finished key={alert.alert_id} alertId={alert.alert_id} live={live} language={language} />
+            {alert.report_status !== 'DONE' ? (
+              <p className="empty">{explainState(alert.report_status, t)}</p>
+            ) : report === 'LOADING' ? (
+              <p className="empty">{t.loading}</p>
+            ) : report === 'FAILED' ? (
+              <p className="empty">
+                {t.loadingFailed}{' '}
+                <button type="button" onClick={tryAgain}>
+                  {t.tryAgain}
+                </button>
+              </p>
             ) : (
-              <p className="empty">{t.reportMeaning[alert.report_status]}</p>
+              <Content report={report} alertId={alert.alert_id} language={language} />
             )}
           </div>
         </>
@@ -56,39 +68,49 @@ export function ReportPanel({ alert, live, language }: Props) {
   )
 }
 
-function Finished(props: { alertId: string; live: boolean; language: Language }) {
-  const { alertId, live, language } = props
-  const t = TEXTS[language]
-  const [report, setReport] = useState<Report | 'LOADING' | 'FAILED'>('LOADING')
+/** Loads the report of the open alert as soon as it is written. */
+function useReport(alert: Alert | null, live: boolean) {
+  const id = alert?.report_status === 'DONE' ? alert.alert_id : null
+  const [answer, setAnswer] = useState<{ id: string; report: Report | 'FAILED' } | null>(null)
   const [attempt, setAttempt] = useState(1)
+
+  // Nothing of another alert may stay, or of an older replay, which had the same alert ids.
+  if (answer !== null && answer.id !== id) setAnswer(null)
 
   // Loaded again after every lost connection: the server may have a new replay by now.
   useEffect(() => {
-    if (!live) return
+    if (id === null || !live) return
     const request = new AbortController()
-    loadReport(alertId, request.signal).then((loaded) => {
-      if (!request.signal.aborted) setReport(loaded ?? 'FAILED')
+    loadReport(id, request.signal).then((loaded) => {
+      if (!request.signal.aborted) setAnswer({ id, report: loaded ?? 'FAILED' })
     })
     return () => request.abort()
-  }, [alertId, live, attempt])
+  }, [id, live, attempt])
 
   const tryAgain = () => {
-    setReport('LOADING')
+    setAnswer(null)
     setAttempt(attempt + 1)
   }
+  return { report: answer?.id === id && answer !== null ? answer.report : 'LOADING', tryAgain } as const
+}
 
-  if (report === 'LOADING') return <p className="empty">{t.loading}</p>
-  if (report === 'FAILED') {
-    return (
-      <p className="empty">
-        {t.loadingFailed}{' '}
-        <button type="button" onClick={tryAgain}>
-          {t.tryAgain}
-        </button>
-      </p>
-    )
-  }
-  return <Content report={report} alertId={alertId} language={language} />
+/** How far the Telegram message is. Only a failure needs more words. */
+function Delivery({ alert, t }: { alert: Alert; t: Texts }) {
+  const { delivery_status: status } = alert
+  const failure = explainFailure(alert, t)
+  return (
+    <p className="hint delivery">
+      Telegram:{' '}
+      <strong data-delivery={status}>
+        {status === 'PENDING' || status === 'MOCK' ? (
+          <Note text={t.deliveryNotes[status]}>{t.delivery[status]}</Note>
+        ) : (
+          t.delivery[status]
+        )}
+      </strong>
+      {failure && ` · ${failure}`}
+    </p>
+  )
 }
 
 function Content(props: { report: Report; alertId: string; language: Language }) {
@@ -99,30 +121,21 @@ function Content(props: { report: Report; alertId: string; language: Language })
 
   return (
     <>
-      <div className="verdict" data-verdict={report.verification_status}>
-        <p className="badge" data-verdict={report.verification_status}>
-          {report.verification_status}
-        </p>
-        <p>{explain(report, t)}</p>
-      </div>
+      <Verdict report={report} t={t} />
 
-      {language !== 'en' && <p className="hint">{t.onlyEnglish}</p>}
-      <div lang="en">
-        <p className="label">{report.label}</p>
-        <ol className="claims">
-          {report.claims.map((claim, i) => (
-            <li key={i}>
-              <p>{claim.text}</p>
-              <p className="sources" lang={language}>
-                {t.source}:{' '}
-                {claim.citations.map((source) => (
-                  <code key={source}>{source}</code>
-                ))}
-              </p>
-            </li>
-          ))}
-        </ol>
-      </div>
+      <ol className="claims" lang="en">
+        {report.claims.map((claim, i) => (
+          <li key={i}>
+            <p>{claim.text}</p>
+            <p className="sources" lang={language}>
+              {t.source}:{' '}
+              {claim.citations.map((source) => (
+                <code key={source}>{source}</code>
+              ))}
+            </p>
+          </li>
+        ))}
+      </ol>
 
       {sources.size > 0 && (
         <div className="news">
@@ -135,6 +148,26 @@ function Content(props: { report: Report; alertId: string; language: Language })
         </div>
       )}
     </>
+  )
+}
+
+function Verdict({ report, t }: { report: Report; t: Texts }) {
+  const verdict = report.verification_status
+  const badge = (
+    <span className="badge" data-verdict={verdict}>
+      {verdict}
+    </span>
+  )
+  return (
+    <p className="verdict" data-verdict={verdict}>
+      {verdict === 'VERIFIED' ? (
+        <Note text={t.verified}>{badge}</Note>
+      ) : (
+        <>
+          {badge} {t.fallback} · {explainReason(t.fallbackReasons, report.fallback_reason, t)}
+        </>
+      )}
+    </p>
   )
 }
 
@@ -163,9 +196,10 @@ function Times({ time }: { time: string }) {
   return `${formatClock(time, 'TST')} TST (${formatClock(time, 'ICT')} ICT)`
 }
 
-function explain({ verification_status: verdict, fallback_reason: reason }: Report, t: Texts): string {
-  if (verdict === 'VERIFIED') return t.verified
-  return `${t.fallback} ${explainReason(t.fallbackReasons, reason, t)}`
+/** The same word as in the table, and what to do if there will be no report. */
+function explainState(status: Alert['report_status'], t: Texts): string {
+  const problem = status === 'FAILED' || status === 'NO_REPORT' ? t.reportProblems[status] : null
+  return problem ? `${t.reportStatus[status]} · ${problem}` : t.reportStatus[status]
 }
 
 function isBelowTheTable(panel: HTMLElement): boolean {

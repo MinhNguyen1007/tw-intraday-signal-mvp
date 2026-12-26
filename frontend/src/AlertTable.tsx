@@ -1,6 +1,7 @@
 import { formatClock, formatCount, formatPercent, formatPrice } from './format.ts'
 import type { Alert } from './messages.ts'
-import { type Texts, explainDelivery } from './texts.ts'
+import { Note } from './Note.tsx'
+import { type Texts, explainFailure } from './texts.ts'
 
 /** The same in every language. */
 export const SIDES: Record<Alert['side'], string> = {
@@ -38,11 +39,11 @@ export function AlertTable({ alerts, selected, onSelect, t }: Props) {
           <th scope="col" className="number">
             {t.columns.exit}
           </th>
-          <th scope="col" className="number">
-            Gross
+          <th scope="col" className="number return">
+            <Note text={t.gross}>Gross</Note>
           </th>
-          <th scope="col" className="number">
-            Net
+          <th scope="col" className="number return">
+            <Note text={t.net}>Net</Note>
           </th>
           <th scope="col">{t.report}</th>
           <th scope="col">Telegram</th>
@@ -64,13 +65,17 @@ export function AlertTable({ alerts, selected, onSelect, t }: Props) {
 }
 
 /**
- * What the server does not know yet stays empty, because a zero would be a claim.
+ * What the server does not know yet is a dash, because a zero would be a claim.
  *
  * A narrow screen has no room for columns. Each cell then shows its data-label instead.
  */
 function Row({ alert, open, onOpen, t }: { alert: Alert; open: boolean; onOpen: () => void; t: Texts }) {
   const { symbol, side, timestamp_tst: time, simulation, verification_status: verdict } = alert
+  const { status, entry_price, exit_price, gross_return_pct, net_return_pct } = simulation
   const report = verdict ?? t.reportStatus[alert.report_status]
+  const failure = explainFailure(alert, t)
+  // No trade at all: every cell of it says why, but the Tab key stops only at the first.
+  const longOnly = status === 'NOT_SIMULATED' ? t.longOnly : null
   return (
     // The button takes the keyboard. Its click arrives here as well, like any other in the row.
     <tr className={open ? 'open' : undefined} onClick={onOpen}>
@@ -87,15 +92,17 @@ function Row({ alert, open, onOpen, t }: { alert: Alert; open: boolean; onOpen: 
       <td data-label={t.columns.shares} className="number">
         {formatCount(alert.signal.volume_shares)}
       </td>
-      <td data-label={t.columns.trade}>{t.trade[simulation.status]}</td>
+      <td data-label={t.columns.trade}>
+        {status === 'NOT_SIMULATED' ? <Note text={t.longOnly}>–</Note> : t.trade[status]}
+      </td>
       <td data-label={t.columns.entry} className="number price">
-        {simulation.entry_price !== null && formatPrice(simulation.entry_price)}
+        {entry_price === null ? <Dash note={longOnly} /> : formatPrice(entry_price)}
       </td>
       <td data-label={t.columns.exit} className="number price">
-        {simulation.exit_price !== null && formatPrice(simulation.exit_price)}
+        {exit_price === null ? <Dash note={longOnly} /> : formatPrice(exit_price)}
       </td>
-      <Return label="Gross" percent={simulation.gross_return_pct} />
-      <Return label="Net" percent={simulation.net_return_pct} />
+      <Return label="Gross" percent={gross_return_pct} note={longOnly} />
+      <Return label="Net" percent={net_return_pct} note={longOnly} />
       <td data-label={t.report}>
         <button
           type="button"
@@ -107,17 +114,32 @@ function Row({ alert, open, onOpen, t }: { alert: Alert; open: boolean; onOpen: 
           {report}
         </button>
       </td>
-      <td data-label="Telegram" data-delivery={alert.delivery_status} title={explainDelivery(alert, t)}>
-        {t.delivery[alert.delivery_status]}
+      <td data-label="Telegram" data-delivery={alert.delivery_status}>
+        {failure ? (
+          <Note text={failure}>{t.delivery[alert.delivery_status]}</Note>
+        ) : (
+          t.delivery[alert.delivery_status]
+        )}
       </td>
     </tr>
   )
 }
 
-function Return({ label, percent }: { label: string; percent: number | null }) {
+function Return(props: { label: string; percent: number | null; note: string | null }) {
+  const { label, percent, note } = props
   return (
     <td data-label={label} data-sign={Math.sign(percent ?? 0)} className="number return">
-      {percent !== null && formatPercent(percent)}
+      {percent === null ? <Dash note={note} /> : formatPercent(percent)}
     </td>
+  )
+}
+
+/** Stands for a number that does not exist, or not yet. */
+function Dash({ note }: { note: string | null }) {
+  if (note === null) return '–'
+  return (
+    <Note text={note} tabStop={false}>
+      –
+    </Note>
   )
 }

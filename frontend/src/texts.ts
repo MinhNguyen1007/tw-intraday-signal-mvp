@@ -3,6 +3,9 @@
 // The English texts are the pattern. TypeScript refuses to build if a Vietnamese one is
 // missing, is left over, or takes something else.
 //
+// On the screen stand labels, numbers and states. What explains them is a hidden note, see
+// Note.tsx. Only something that went wrong has its reason in sight, and what to do about it.
+//
 // The same in both languages: stock codes, BUY and SELL, VERIFIED and FALLBACK, alert ids and
 // the way numbers are written. Vietnamese keeps the words tick, replay, alert, gross and net.
 
@@ -12,19 +15,16 @@ const en = {
   name: 'English',
   language: 'Language',
   title: 'Taiwan Intraday Signal Replay',
-  notice: 'Simulated data for internal research. Not trading advice.',
+  notice: 'Internal research · Simulated data',
 
-  connection: { CONNECTING: 'Connecting…', LIVE: 'Live', RECONNECTING: 'Reconnecting…' },
-  lost:
-    'The connection to the server was lost. This page keeps trying to reconnect.' +
-    ' Until then, the time and the numbers may be out of date.',
-  unreachable: 'The server cannot be reached. Check that it is running. This page keeps trying.',
+  connection: { CONNECTING: 'Connecting…', LIVE: 'Connected', RECONNECTING: 'Reconnecting…' },
+  lost: 'Connection lost. Time and figures may be out of date.',
+  unreachable: 'Server unreachable. Check that it is running.',
 
   cities: { TST: 'Taipei', ICT: 'Ho Chi Minh City' },
   tradingDay: 'Trading day',
   session: 'Session',
 
-  waiting: 'Waiting for the server.',
   status: {
     IDLE: 'IDLE',
     RUNNING: 'RUNNING',
@@ -32,14 +32,8 @@ const en = {
     FAILED: 'FAILED',
     INTERRUPTED: 'INTERRUPTED',
   },
-  meaning: {
-    IDLE: 'No replay has been started yet.',
-    RUNNING: (speed: string) => `Replaying the trading day at ${speed}x.`,
-    FINISHED: 'The trading day is complete. Starting again clears this result.',
-    FAILED: (reason: string) => `The replay stopped: ${reason}.`,
-    INTERRUPTED: 'The server was stopped during this replay. Start again for a full result.',
-  },
-  noReason: 'the server gave no reason',
+  interrupted: 'Server stopped during the replay',
+  noReason: 'No reason given',
   reason: (english: string) => english,
 
   speed: 'Speed',
@@ -48,32 +42,27 @@ const en = {
   example: 'e.g. 120',
   start: 'Start replay',
   startAgain: 'Start again',
-  running: 'Replay running',
+  running: 'Running…',
   problems: {
-    INVALID_SPEED: 'Enter a speed above 0, for example 120.',
-    ALREADY_RUNNING:
-      'A replay is already running. Wait until it has finished, then start a new one.',
-    UNREACHABLE: 'The server cannot be reached. Check that it is running, then try again.',
-    NOT_STARTED: 'The server could not start the replay. Its log says why.',
+    INVALID_SPEED: 'Enter a speed above 0, e.g. 120.',
+    ALREADY_RUNNING: 'A replay is already running. Wait until it has finished.',
+    UNREACHABLE: 'Server unreachable. Check that it is running, then try again.',
+    NOT_STARTED: 'The replay could not be started. See the server log.',
   },
 
   counts: {
     clean: 'Clean ticks',
-    cleanMeaning: 'used to look for signals',
+    cleanNote: 'Used to detect signals',
     dirty: 'Dirty ticks',
-    dirtyMeaning: 'skipped: invalid values or outside the session',
+    dirtyNote: 'Skipped: invalid values or outside the session',
     flagged: 'Flagged ticks',
-    flaggedMeaning: 'set aside: beyond the daily price limit',
+    flaggedNote: 'Not used: price beyond the daily limit',
     suppressed: 'Suppressed alerts',
-    suppressedMeaning: 'held back by the cooldown',
+    suppressedNote: 'Repeated within the cooldown',
   },
 
   alerts: 'Alerts',
-  noAlerts: {
-    start: 'No alerts yet. Choose a speed and start the replay.',
-    wait: 'No alerts yet. A new alert appears here by itself.',
-    none: 'No alerts were raised in this replay.',
-  },
+  noAlerts: 'No alerts yet',
   columns: {
     symbol: 'Symbol',
     side: 'Side',
@@ -89,84 +78,64 @@ const en = {
     OPEN: 'Holding',
     CLOSED: 'Sold',
     NO_ENTRY: 'Not bought',
-    NOT_SIMULATED: 'Not simulated',
   },
-  returns:
-    'All trades are simulated, and only for BUY alerts. Gross: the change of the price alone.' +
-    ' Net: what is left after commission, tax and slippage.',
+  longOnly: 'Long-only simulation',
+  gross: 'Price change only, before costs',
+  net: 'After commission, tax and slippage',
 
   report: 'Report',
   reportOf: (alert: string) => `Report of ${alert}`,
   reportStatus: {
     WAITING_TRADE: 'Waiting for trade',
-    WAITING_REPORT: 'In the queue',
-    GENERATING: 'Being written',
+    WAITING_REPORT: 'Queued',
+    GENERATING: 'Writing',
     DONE: 'Finished',
     FAILED: 'Failed',
     NO_REPORT: 'No report',
   },
-  reportMeaning: {
-    WAITING_TRADE:
-      'The simulated trade is not finished yet. The report is written as soon as it is.',
-    WAITING_REPORT:
-      'The report is waiting for its turn. Reports are written one after the other.',
-    GENERATING: 'The report is being written. It appears here by itself.',
-    FAILED:
-      'The report could not be written. The log of the server says why.' +
-      ' A new replay writes it again.',
-    NO_REPORT:
-      'There is no report for this alert. The replay stopped before the trade was finished.',
+  reportProblems: {
+    FAILED: 'See the server log, then start again',
+    NO_REPORT: 'Replay stopped before the trade was closed',
   },
-  chooseAlert: 'Choose an alert in the table to read its report.',
+  chooseAlert: 'Select an alert',
   loading: 'Loading the report…',
   loadingFailed: 'The report could not be loaded.',
   tryAgain: 'Try again',
 
-  verified:
-    'Every number in this report was compared with the data. This does not mean that the' +
-    ' assessment is right or that the stock is worth buying.',
-  fallback: 'This report was filled in from a fixed template, not written by AI.',
+  verified: 'Figures checked against source data',
+  fallback: 'Template report',
   fallbackReasons: {
-    NO_PROVIDER: 'No AI service is chosen in the settings.',
-    NO_API_KEY: 'The API key of the AI service is missing.',
-    NO_MODEL: 'No AI model is chosen in the settings.',
-    LLM_TIMEOUT: 'The AI did not answer in time.',
-    LLM_ERROR: 'The request to the AI failed, or its answer could not be used.',
-    VERIFICATION_FAILED: 'The text of the AI failed the check twice, so it was not used.',
+    NO_PROVIDER: 'AI service not configured',
+    NO_API_KEY: 'AI service API key missing',
+    NO_MODEL: 'AI model not configured',
+    LLM_TIMEOUT: 'AI service timed out',
+    LLM_ERROR: 'AI request failed or answer invalid',
+    VERIFICATION_FAILED: 'AI draft failed verification',
   },
-  unknownReason: 'The reason is not known to this page.',
+  unknownReason: 'Unknown reason',
 
   delivery: { PENDING: 'Waiting', SENT: 'Sent', MOCK: 'Mock', FAILED: 'Failed' },
-  deliveryMeaning: {
-    PENDING: 'The message is waiting for its turn, or for the answer of Telegram.',
-    SENT: 'Telegram has accepted the message.',
-    MOCK: 'Nothing was sent. The message was written to logs/bot_alerts.jsonl on the server.',
+  deliveryNotes: {
+    PENDING: 'Not confirmed by Telegram yet',
+    MOCK: 'Not sent, saved to logs/bot_alerts.jsonl',
   },
   deliveryErrors: {
     WRONG_TOKEN:
-      'Telegram does not know this bot. Check TELEGRAM_BOT_TOKEN in the file .env, then' +
-      ' restart the server.',
+      'Bot token rejected. Check TELEGRAM_BOT_TOKEN in .env, then restart the server.',
     CHAT_REFUSED:
-      'The bot may not write to this chat. Press Start in the chat with the bot, and check' +
-      ' TELEGRAM_CHAT_ID in the file .env.',
-    REJECTED: 'Telegram refused the message. The log of the server has the error number.',
-    RATE_LIMITED: 'Telegram had too many messages to accept this one, even at the last attempt.',
-    UNREACHABLE:
-      'Telegram could not be reached, so nothing was sent. Check the internet connection of the' +
-      ' server.',
-    UNCLEAR:
-      'It is not clear whether the message arrived. It was not sent again, so that it cannot' +
-      ' arrive twice.',
-    SERVER_STOPPED:
-      'The server stopped before Telegram had confirmed the message. It was not sent again.',
-    NEVER_SENT: 'This alert is from an older version of the server, which sent no messages.',
-    LOG_NOT_WRITTEN:
-      'The message could not be written to logs/bot_alerts.jsonl. The log of the server says why.',
+      'Bot cannot write to this chat. Press Start in the bot chat, or correct' +
+      ' TELEGRAM_CHAT_ID in .env and restart the server.',
+    REJECTED: 'Message refused by Telegram. See the server log.',
+    RATE_LIMITED: 'Too many messages for Telegram. Start again at a lower speed.',
+    UNREACHABLE: 'No connection to Telegram, nothing sent. Check the network of the server.',
+    UNCLEAR: 'Not confirmed by Telegram. Check the chat. Not sent again, to avoid a duplicate.',
+    SERVER_STOPPED: 'Server stopped before Telegram confirmed. Check the chat. Not sent again.',
+    NEVER_SENT: 'Alert from an older version without Telegram. Start again to send it.',
+    LOG_NOT_WRITTEN: 'logs/bot_alerts.jsonl could not be written. See the server log.',
   },
-  onlyEnglish: 'The report is in English only.', // shown on the other pages, not on this one
   source: 'Source',
   citedNews: 'Cited news',
-  noTitle: 'The title is not available.',
+  noTitle: 'Title not available',
 }
 
 export type Texts = typeof en
@@ -174,26 +143,21 @@ export type Texts = typeof en
 const vi: Texts = {
   name: 'Tiếng Việt',
   language: 'Ngôn ngữ',
-  title: 'Replay tín hiệu trong ngày, chứng khoán Đài Loan',
-  notice: 'Dữ liệu mô phỏng cho nghiên cứu nội bộ. Không phải lời khuyên giao dịch.',
+  title: 'Replay tín hiệu trong ngày · Chứng khoán Đài Loan',
+  notice: 'Nghiên cứu nội bộ · Dữ liệu mô phỏng',
 
   connection: {
     CONNECTING: 'Đang kết nối…',
     LIVE: 'Đã kết nối',
     RECONNECTING: 'Đang kết nối lại…',
   },
-  lost:
-    'Đã mất kết nối tới server. Trang đang tự kết nối lại.' +
-    ' Trong lúc đó, giờ và các số liệu có thể đã cũ.',
-  unreachable:
-    'Không kết nối được tới server. Hãy kiểm tra xem server có đang chạy không.' +
-    ' Trang vẫn đang tự thử lại.',
+  lost: 'Mất kết nối. Giờ và số liệu có thể đã cũ.',
+  unreachable: 'Không kết nối được server. Kiểm tra server đã chạy chưa.',
 
   cities: { TST: 'Đài Bắc', ICT: 'TP. Hồ Chí Minh' },
   tradingDay: 'Ngày giao dịch',
   session: 'Giờ giao dịch',
 
-  waiting: 'Đang chờ server.',
   status: {
     IDLE: 'Chưa chạy',
     RUNNING: 'Đang chạy',
@@ -201,14 +165,8 @@ const vi: Texts = {
     FAILED: 'Bị lỗi',
     INTERRUPTED: 'Bị gián đoạn',
   },
-  meaning: {
-    IDLE: 'Chưa có replay nào được chạy.',
-    RUNNING: (speed) => `Đang replay ngày giao dịch ở tốc độ ${speed}x.`,
-    FINISHED: 'Đã chạy hết ngày giao dịch. Chạy lại sẽ xóa kết quả này.',
-    FAILED: (reason) => `Replay đã dừng: ${reason}.`,
-    INTERRUPTED: 'Server đã tắt khi replay đang chạy. Hãy chạy lại để có kết quả đầy đủ.',
-  },
-  noReason: 'server không cho biết lý do',
+  interrupted: 'Server tắt khi replay đang chạy',
+  noReason: 'Không rõ lý do',
   reason: vietnameseReason,
 
   speed: 'Tốc độ',
@@ -217,32 +175,27 @@ const vi: Texts = {
   example: 'vd. 120',
   start: 'Chạy replay',
   startAgain: 'Chạy lại',
-  running: 'Đang chạy replay',
+  running: 'Đang chạy…',
   problems: {
-    INVALID_SPEED: 'Hãy nhập tốc độ lớn hơn 0, ví dụ 120.',
-    ALREADY_RUNNING: 'Đang có một replay chạy. Hãy đợi replay đó xong rồi mới chạy lại.',
-    UNREACHABLE:
-      'Không kết nối được tới server. Hãy kiểm tra xem server có đang chạy không, rồi thử lại.',
-    NOT_STARTED: 'Server không chạy được replay. Xem lý do trong log của server.',
+    INVALID_SPEED: 'Nhập tốc độ lớn hơn 0, ví dụ 120.',
+    ALREADY_RUNNING: 'Đang có replay khác chạy. Đợi chạy xong rồi thử lại.',
+    UNREACHABLE: 'Không kết nối được server. Kiểm tra server đã chạy chưa, rồi thử lại.',
+    NOT_STARTED: 'Không chạy được replay. Xem log của server.',
   },
 
   counts: {
     clean: 'Tick sạch',
-    cleanMeaning: 'dùng để tìm tín hiệu',
+    cleanNote: 'Dùng để tìm tín hiệu',
     dirty: 'Tick lỗi',
-    dirtyMeaning: 'đã bỏ: không hợp lệ hoặc ngoài giờ giao dịch',
+    dirtyNote: 'Đã loại: giá trị không hợp lệ hoặc ngoài giờ giao dịch',
     flagged: 'Tick gắn cờ',
-    flaggedMeaning: 'để riêng: vượt biên độ giá trong ngày',
+    flaggedNote: 'Không dùng: giá vượt biên độ trong ngày',
     suppressed: 'Alert bị chặn',
-    suppressedMeaning: 'lặp lại khi chưa hết cooldown',
+    suppressedNote: 'Lặp lại khi chưa hết cooldown',
   },
 
   alerts: 'Alert',
-  noAlerts: {
-    start: 'Chưa có alert nào. Hãy chọn tốc độ rồi chạy replay.',
-    wait: 'Chưa có alert nào. Khi có alert mới, trang sẽ tự hiện ở đây.',
-    none: 'Replay này không có alert nào.',
-  },
+  noAlerts: 'Chưa có alert nào',
   columns: {
     symbol: 'Mã',
     side: 'Chiều',
@@ -258,78 +211,64 @@ const vi: Texts = {
     OPEN: 'Đang giữ',
     CLOSED: 'Đã bán',
     NO_ENTRY: 'Không mua được',
-    NOT_SIMULATED: 'Không mô phỏng',
   },
-  returns:
-    'Mọi lệnh đều là mô phỏng, và chỉ mô phỏng alert BUY. Gross: chỉ tính chênh lệch giá.' +
-    ' Net: phần còn lại sau phí giao dịch, thuế và trượt giá.',
+  longOnly: 'Chỉ mô phỏng lệnh mua',
+  gross: 'Chỉ tính chênh lệch giá, chưa trừ chi phí',
+  net: 'Đã trừ phí giao dịch, thuế và trượt giá',
 
   report: 'Báo cáo',
   reportOf: (alert) => `Báo cáo của ${alert}`,
   reportStatus: {
-    WAITING_TRADE: 'Chờ lệnh xong',
+    WAITING_TRADE: 'Chờ đóng lệnh',
     WAITING_REPORT: 'Chờ đến lượt',
     GENERATING: 'Đang viết',
     DONE: 'Đã xong',
     FAILED: 'Bị lỗi',
     NO_REPORT: 'Không có',
   },
-  reportMeaning: {
-    WAITING_TRADE: 'Lệnh mô phỏng chưa kết thúc. Khi lệnh kết thúc, báo cáo sẽ được viết.',
-    WAITING_REPORT: 'Báo cáo đang chờ đến lượt. Các báo cáo được viết lần lượt từng cái.',
-    GENERATING: 'Báo cáo đang được viết. Viết xong, báo cáo sẽ tự hiện ở đây.',
-    FAILED:
-      'Không viết được báo cáo. Xem lý do trong log của server.' +
-      ' Chạy lại replay thì báo cáo sẽ được viết lại.',
-    NO_REPORT: 'Alert này không có báo cáo. Replay đã dừng trước khi lệnh kết thúc.',
+  reportProblems: {
+    FAILED: 'Xem log của server, rồi chạy lại',
+    NO_REPORT: 'Replay dừng trước khi đóng lệnh',
   },
-  chooseAlert: 'Hãy chọn một alert trong bảng để đọc báo cáo.',
+  chooseAlert: 'Chọn một alert',
   loading: 'Đang tải báo cáo…',
   loadingFailed: 'Không tải được báo cáo.',
   tryAgain: 'Thử lại',
 
-  verified:
-    'Mọi con số trong báo cáo đã được đối chiếu với dữ liệu. Điều này không có nghĩa là nhận' +
-    ' định đúng hay cổ phiếu đáng mua.',
-  fallback: 'Báo cáo này điền theo mẫu có sẵn, không phải do AI viết.',
+  verified: 'Số liệu đã được đối chiếu với dữ liệu gốc',
+  fallback: 'Báo cáo theo mẫu',
   fallbackReasons: {
-    NO_PROVIDER: 'Chưa chọn dịch vụ AI nào trong phần cài đặt.',
-    NO_API_KEY: 'Thiếu API key của dịch vụ AI.',
-    NO_MODEL: 'Chưa chọn model AI trong phần cài đặt.',
-    LLM_TIMEOUT: 'AI không trả lời kịp thời gian cho phép.',
-    LLM_ERROR: 'Gọi AI bị lỗi, hoặc câu trả lời của AI không dùng được.',
-    VERIFICATION_FAILED:
-      'Bản do AI viết không qua được bước kiểm tra cả hai lần, nên không được dùng.',
+    NO_PROVIDER: 'Chưa cấu hình dịch vụ AI',
+    NO_API_KEY: 'Thiếu API key của dịch vụ AI',
+    NO_MODEL: 'Chưa cấu hình model AI',
+    LLM_TIMEOUT: 'Dịch vụ AI không trả lời kịp',
+    LLM_ERROR: 'Gọi AI lỗi hoặc câu trả lời không hợp lệ',
+    VERIFICATION_FAILED: 'Bản AI viết không qua bước kiểm tra',
   },
-  unknownReason: 'Trang này chưa biết lý do.',
+  unknownReason: 'Không rõ lý do',
 
-  delivery: { PENDING: 'Đang chờ', SENT: 'Đã gửi', MOCK: 'Giả lập', FAILED: 'Gửi hỏng' },
-  deliveryMeaning: {
-    PENDING: 'Tin đang chờ đến lượt gửi, hoặc đang chờ Telegram trả lời.',
-    SENT: 'Telegram đã nhận tin.',
-    MOCK: 'Không gửi gì cả. Nội dung tin được ghi vào logs/bot_alerts.jsonl trên server.',
+  delivery: { PENDING: 'Đang chờ', SENT: 'Đã gửi', MOCK: 'Giả lập', FAILED: 'Gửi lỗi' },
+  deliveryNotes: {
+    PENDING: 'Telegram chưa xác nhận',
+    MOCK: 'Không gửi, chỉ ghi vào logs/bot_alerts.jsonl',
   },
   deliveryErrors: {
     WRONG_TOKEN:
-      'Telegram không nhận ra bot này. Hãy kiểm tra TELEGRAM_BOT_TOKEN trong file .env, rồi mở' +
-      ' lại server.',
+      'Sai token của bot. Kiểm tra TELEGRAM_BOT_TOKEN trong .env, rồi khởi động lại server.',
     CHAT_REFUSED:
-      'Bot không được phép gửi tin vào chat này. Hãy bấm Start trong chat với bot, và kiểm tra' +
-      ' TELEGRAM_CHAT_ID trong file .env.',
-    REJECTED: 'Telegram từ chối tin này. Xem mã lỗi trong log của server.',
-    RATE_LIMITED: 'Telegram báo đang nhận quá nhiều tin, kể cả ở lần thử cuối.',
-    UNREACHABLE:
-      'Không kết nối được tới Telegram nên chưa gửi gì. Hãy kiểm tra mạng của máy chạy server.',
-    UNCLEAR: 'Không rõ tin đã tới hay chưa. Tin không được gửi lại, để tránh bị trùng.',
-    SERVER_STOPPED:
-      'Server đã tắt trước khi Telegram xác nhận đã nhận tin. Tin không được gửi lại.',
-    NEVER_SENT: 'Alert này có từ phiên bản cũ của server, lúc chưa có phần gửi tin.',
-    LOG_NOT_WRITTEN: 'Không ghi được tin vào logs/bot_alerts.jsonl. Xem lý do trong log của server.',
+      'Bot không gửi được vào chat này. Bấm Start trong chat với bot, hoặc sửa' +
+      ' TELEGRAM_CHAT_ID trong .env rồi khởi động lại server.',
+    REJECTED: 'Telegram từ chối tin. Xem log của server.',
+    RATE_LIMITED: 'Gửi quá nhiều tin. Chạy lại ở tốc độ thấp hơn.',
+    UNREACHABLE: 'Không kết nối được Telegram, tin chưa được gửi. Kiểm tra mạng của server.',
+    UNCLEAR: 'Telegram chưa xác nhận. Kiểm tra trong chat. Không gửi lại, để tránh trùng.',
+    SERVER_STOPPED: 'Server tắt trước khi Telegram xác nhận. Kiểm tra trong chat. Không gửi lại.',
+    NEVER_SENT: 'Alert từ phiên bản cũ, chưa có Telegram. Chạy lại để gửi.',
+    LOG_NOT_WRITTEN: 'Không ghi được logs/bot_alerts.jsonl. Xem log của server.',
   },
-  onlyEnglish: 'Nội dung báo cáo chỉ có tiếng Anh.',
   source: 'Nguồn',
   citedNews: 'Tin được trích dẫn',
-  noTitle: 'Không có tiêu đề của tin này.',
+  noTitle: 'Không có tiêu đề',
 }
 
 /**
@@ -344,28 +283,28 @@ function vietnameseReason(english: string): string {
 }
 
 const REASONS: [RegExp, string][] = [
-  [/^(\S+) was not found$/, 'không tìm thấy $1'],
+  [/^(\S+) was not found$/, 'Không tìm thấy $1'],
   [/^(\S+) has no rows$/, '$1 không có dòng dữ liệu nào'],
   [/^(\S+) is missing the column (.+)$/, '$1 thiếu cột $2'],
-  [/^(\S+) cannot be read \((.+)\)$/, 'không đọc được $1 ($2)'],
+  [/^(\S+) cannot be read \((.+)\)$/, 'Không đọc được $1 ($2)'],
   [/^(\S+) has no row inside the session$/, '$1 không có dòng nào trong giờ giao dịch'],
-  [/^(\S+) is not a list of news$/, '$1 không phải là một danh sách tin'],
+  [/^(\S+) is not a list of news$/, '$1 không phải danh sách tin'],
   [/^(\S+): item (\d+) has no valid (\S+)$/, '$1: tin thứ $2 không có $3 hợp lệ'],
   [
     /^Unexpected error: (\S+)\. See the server log\.$/,
-    'lỗi ngoài dự kiến ($1). Hãy xem log của server.',
+    'Lỗi ngoài dự kiến ($1). Xem log của server.',
   ],
 ]
 
-/** The sentence for a reason of the server. A newer server may have one that is not here. */
+/** The words for a reason of the server. A newer server may have one that is not here. */
 export function explainReason(reasons: Record<string, string>, reason: string | null, t: Texts): string {
   const known = Object.entries(reasons).find(([code]) => code === reason)
   return known ? known[1] : t.unknownReason
 }
 
-/** What the status of a Telegram message means, or why the message has failed. */
-export function explainDelivery(alert: Alert, t: Texts): string {
-  if (alert.delivery_status !== 'FAILED') return t.deliveryMeaning[alert.delivery_status]
+/** Why a message has failed and what to do, or null if it has not. */
+export function explainFailure(alert: Alert, t: Texts): string | null {
+  if (alert.delivery_status !== 'FAILED') return null
   return explainReason(t.deliveryErrors, alert.delivery_error, t)
 }
 

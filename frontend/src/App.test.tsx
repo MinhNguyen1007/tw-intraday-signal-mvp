@@ -166,11 +166,11 @@ test('lang2: there and back again', async () => {
   const english = text()
 
   await choose('VI')
-  expect(text()).toContain('Replay tín hiệu trong ngày, chứng khoán Đài Loan')
+  expect(text()).toContain('Replay tín hiệu trong ngày · Chứng khoán Đài Loan')
   expect(text()).toContain('Đang chạy')
   expect(pressed()).toEqual(['VI'])
   expect(document.documentElement.lang).toBe('vi')
-  expect(document.title).toBe('Replay tín hiệu trong ngày, chứng khoán Đài Loan')
+  expect(document.title).toBe('Replay tín hiệu trong ngày · Chứng khoán Đài Loan')
 
   await choose('EN')
   expect(text()).toBe(english)
@@ -185,13 +185,13 @@ test('lang3: the choice is remembered when the page is loaded again', async () =
 
   await reload()
   expect(pressed()).toEqual(['VI'])
-  expect(text()).toContain('Chưa có alert nào.')
+  expect(text()).toContain('Chưa có alert nào')
   expect(document.documentElement.lang).toBe('vi')
 
   await choose('EN')
   await reload()
   expect(pressed()).toEqual(['EN'])
-  expect(text()).toContain('No alerts yet.')
+  expect(text()).toContain('No alerts yet')
 })
 
 test('lang4: something else in the storage means English', async () => {
@@ -296,12 +296,12 @@ test('lang9: a problem that is already shown changes its language too', async ()
   postStatus = 409
   await click('button[type="submit"]')
   expect(find('.problem').textContent).toBe(
-    'A replay is already running. Wait until it has finished, then start a new one.',
+    'A replay is already running. Wait until it has finished.',
   )
 
   await choose('VI')
   expect(find('.problem').textContent).toBe(
-    'Đang có một replay chạy. Hãy đợi replay đó xong rồi mới chạy lại.',
+    'Đang có replay khác chạy. Đợi chạy xong rồi thử lại.',
   )
 })
 
@@ -310,9 +310,7 @@ test('lang10: a lost server is explained in Vietnamese', async () => {
   await choose('VI')
   await act(() => sockets.at(-1)!.dispatchEvent(new Event('close')))
   expect(text()).toContain('Đang kết nối lại…')
-  expect(find('.warning').textContent).toBe(
-    'Đã mất kết nối tới server. Trang đang tự kết nối lại. Trong lúc đó, giờ và các số liệu có thể đã cũ.',
-  )
+  expect(find('.warning').textContent).toBe('Mất kết nối. Giờ và số liệu có thể đã cũ.')
 })
 
 // --- The start button -------------------------------------------------------
@@ -329,7 +327,7 @@ test('click2: a speed that makes no sense is not sent', async () => {
   await open()
   await type('fast')
   await click('button[type="submit"]')
-  expect(find('.problem').textContent).toBe('Enter a speed above 0, for example 120.')
+  expect(find('.problem').textContent).toBe('Enter a speed above 0, e.g. 120.')
   expect(posts).toEqual([])
 
   await type('1200') // the message goes as soon as the text changes
@@ -371,14 +369,14 @@ test('live1: an alert appears at once and changes in its own row', async () => {
 
   // Trade, entry, exit, gross, net, report, Telegram
   await sendAlert(RAISED)
-  expect(cells(1).slice(5)).toEqual(['Waiting to buy', '', '', '', '', 'Waiting for trade', 'Mock'])
+  expect(cells(1).slice(5)).toEqual(['Waiting to buy', '–', '–', '–', '–', 'Waiting for trade', 'Mock'])
   await sendAlert(HOLDING)
-  expect(cells(1).slice(5)).toEqual(['Holding', '1,060', '', '', '', 'Waiting for trade', 'Mock'])
+  expect(cells(1).slice(5)).toEqual(['Holding', '1,060', '–', '–', '–', 'Waiting for trade', 'Mock'])
   await sendAlert(SOLD)
   const sold = ['Sold', '1,060', '1,050', '-0.9434%', '-1.5081%']
-  expect(cells(1).slice(5)).toEqual([...sold, 'In the queue', 'Mock'])
+  expect(cells(1).slice(5)).toEqual([...sold, 'Queued', 'Mock'])
   await sendAlert(WRITING)
-  expect(cells(1).slice(5)).toEqual([...sold, 'Being written', 'Mock'])
+  expect(cells(1).slice(5)).toEqual([...sold, 'Writing', 'Mock'])
   await sendAlert(FIRST)
   expect(cells(1).slice(5)).toEqual([...sold, 'FALLBACK', 'Mock'])
 
@@ -397,25 +395,24 @@ test('live2: the message to Telegram has its own way, in the same row', async ()
   expect(rows()).toHaveLength(1)
 })
 
-test('empty1: without alerts the page says what to do', async () => {
+test('empty1: without alerts the page says so in three words', async () => {
   await open()
-  expect(text()).toContain('No alerts yet. Choose a speed and start the replay.')
+  const empty = () => find('.results .empty').textContent
+  expect(empty()).toBe('No alerts yet')
   expect(document.querySelector('table')).toBeNull()
   await choose('VI')
-  expect(text()).toContain('Chưa có alert nào. Hãy chọn tốc độ rồi chạy replay.')
+  expect(empty()).toBe('Chưa có alert nào')
 
   await choose('EN')
   await sendReset()
-  expect(text()).toContain('No alerts yet. A new alert appears here by itself.')
-  await send({ seq: (seq += 1), type: 'replay', data: FINISHED })
-  expect(text()).toContain('No alerts were raised in this replay.')
+  expect(empty()).toBe('No alerts yet')
 })
 
 // --- The report panel -------------------------------------------------------
 
 test('open1: a click anywhere on a row opens its report', async () => {
   await open(FINISHED, SAMPLE_DAY)
-  expect(panel()).toContain('Choose an alert in the table to read its report.')
+  expect(panel()).toContain('Select an alert')
   expect(reports).toHaveLength(0)
 
   await clickRow(1)
@@ -515,7 +512,7 @@ test('sources2: cited news whose title is missing is still named', async () => {
   await clickRow(0)
   await reports[0]!.answer({}, [])
   expect(find('.news').textContent).toContain('N02')
-  expect(find('.news').textContent).toContain('The title is not available.')
+  expect(find('.news').textContent).toContain('Title not available')
 })
 
 test('sources3: a report that cites no news has no list of news', async () => {
@@ -525,109 +522,120 @@ test('sources3: a report that cites no news has no list of news', async () => {
   expect(document.querySelector('.news')).toBeNull()
 })
 
-test('verdict1: VERIFIED only promises that the numbers were compared', async () => {
+/** What a hidden note says that stands somewhere inside of this element. */
+const noteIn = (selector: string) =>
+  find(selector).querySelector('[aria-description]')?.getAttribute('aria-description')
+
+test('verdict1: VERIFIED stands alone, and its hidden note promises no more than was checked', async () => {
   await open(FINISHED, [FIRST])
   await clickRow(0)
   await reports[0]!.answer()
-  expect(find('.verdict').textContent).toBe(
-    'VERIFIED' +
-      'Every number in this report was compared with the data. This does not mean that the' +
-      ' assessment is right or that the stock is worth buying.',
-  )
+  expect(find('.verdict').textContent).toBe('VERIFIED')
+  expect(noteIn('.verdict')).toBe('Figures checked against source data')
   await choose('VI')
-  expect(find('.verdict').textContent).toBe(
-    'VERIFIED' +
-      'Mọi con số trong báo cáo đã được đối chiếu với dữ liệu. Điều này không có nghĩa là nhận' +
-      ' định đúng hay cổ phiếu đáng mua.',
-  )
+  expect(find('.verdict').textContent).toBe('VERIFIED')
+  expect(noteIn('.verdict')).toBe('Số liệu đã được đối chiếu với dữ liệu gốc')
 })
 
 test.each([
-  ['NO_PROVIDER', 'No AI service is chosen in the settings.', 'Chưa chọn dịch vụ AI nào trong phần cài đặt.'],
-  ['NO_API_KEY', 'The API key of the AI service is missing.', 'Thiếu API key của dịch vụ AI.'],
-  ['NO_MODEL', 'No AI model is chosen in the settings.', 'Chưa chọn model AI trong phần cài đặt.'],
-  ['LLM_TIMEOUT', 'The AI did not answer in time.', 'AI không trả lời kịp thời gian cho phép.'],
-  [
-    'LLM_ERROR',
-    'The request to the AI failed, or its answer could not be used.',
-    'Gọi AI bị lỗi, hoặc câu trả lời của AI không dùng được.',
-  ],
-  [
-    'VERIFICATION_FAILED',
-    'The text of the AI failed the check twice, so it was not used.',
-    'Bản do AI viết không qua được bước kiểm tra cả hai lần, nên không được dùng.',
-  ],
+  ['NO_PROVIDER', 'AI service not configured', 'Chưa cấu hình dịch vụ AI'],
+  ['NO_API_KEY', 'AI service API key missing', 'Thiếu API key của dịch vụ AI'],
+  ['NO_MODEL', 'AI model not configured', 'Chưa cấu hình model AI'],
+  ['LLM_TIMEOUT', 'AI service timed out', 'Dịch vụ AI không trả lời kịp'],
+  ['LLM_ERROR', 'AI request failed or answer invalid', 'Gọi AI lỗi hoặc câu trả lời không hợp lệ'],
+  ['VERIFICATION_FAILED', 'AI draft failed verification', 'Bản AI viết không qua bước kiểm tra'],
   // A reason that a later server may add, and one that every object has.
-  ['BAD_WEATHER', 'The reason is not known to this page.', 'Trang này chưa biết lý do.'],
-  ['toString', 'The reason is not known to this page.', 'Trang này chưa biết lý do.'],
-  [null, 'The reason is not known to this page.', 'Trang này chưa biết lý do.'],
+  ['BAD_WEATHER', 'Unknown reason', 'Không rõ lý do'],
+  ['toString', 'Unknown reason', 'Không rõ lý do'],
+  [null, 'Unknown reason', 'Không rõ lý do'],
 ])('verdict2: FALLBACK because of %s', async (fallback_reason, english, vietnamese) => {
   await open(FINISHED, [FIRST])
   await clickRow(0)
   await reports[0]!.answer({ verification_status: 'FALLBACK', fallback_reason })
-  expect(find('.verdict').textContent).toBe(
-    `FALLBACKThis report was filled in from a fixed template, not written by AI. ${english}`,
-  )
+  expect(find('.verdict').textContent).toBe(`FALLBACK Template report · ${english}`)
   await choose('VI')
-  expect(find('.verdict').textContent).toBe(
-    `FALLBACKBáo cáo này điền theo mẫu có sẵn, không phải do AI viết. ${vietnamese}`,
-  )
+  expect(find('.verdict').textContent).toBe(`FALLBACK Báo cáo theo mẫu · ${vietnamese}`)
 })
 
-// Every status of app/bot.py, and every reason why a message failed.
+// Every status of app/bot.py. Only a failed message needs more than its status.
 test.each([
-  ['PENDING', null, 'Waiting. The message is waiting', 'Đang chờ. Tin đang chờ'],
-  ['SENT', null, 'Sent. Telegram has accepted', 'Đã gửi. Telegram đã nhận'],
-  ['MOCK', null, 'Mock. Nothing was sent.', 'Giả lập. Không gửi gì cả.'],
-  ['FAILED', 'WRONG_TOKEN', 'Failed. Telegram does not know this bot.', 'Gửi hỏng. Telegram không nhận ra bot này.'],
-  ['FAILED', 'CHAT_REFUSED', 'Failed. The bot may not write to this chat.', 'Gửi hỏng. Bot không được phép'],
-  ['FAILED', 'REJECTED', 'Failed. Telegram refused the message.', 'Gửi hỏng. Telegram từ chối tin này.'],
-  ['FAILED', 'RATE_LIMITED', 'Failed. Telegram had too many messages', 'Gửi hỏng. Telegram báo đang nhận quá nhiều tin'],
-  ['FAILED', 'UNREACHABLE', 'Failed. Telegram could not be reached', 'Gửi hỏng. Không kết nối được tới Telegram'],
-  ['FAILED', 'UNCLEAR', 'Failed. It is not clear whether', 'Gửi hỏng. Không rõ tin đã tới hay chưa.'],
-  ['FAILED', 'SERVER_STOPPED', 'Failed. The server stopped before', 'Gửi hỏng. Server đã tắt trước khi'],
-  ['FAILED', 'NEVER_SENT', 'Failed. This alert is from an older version', 'Gửi hỏng. Alert này có từ phiên bản cũ'],
-  ['FAILED', 'LOG_NOT_WRITTEN', 'Failed. The message could not be written', 'Gửi hỏng. Không ghi được tin'],
-  // A reason that a later server may add, and one that every object has.
-  ['FAILED', 'BAD_WEATHER', 'Failed. The reason is not known to this page.', 'Gửi hỏng. Trang này chưa biết lý do.'],
-  ['FAILED', 'toString', 'Failed. The reason is not known to this page.', 'Gửi hỏng. Trang này chưa biết lý do.'],
-])('telegram1: %s %s is explained when the row is open', async (...row) => {
-  const [delivery_status, delivery_error, english, vietnamese] = row
-  await open(FINISHED, [alertWith({ delivery_status, delivery_error })])
+  ['PENDING', 'Waiting', 'Đang chờ', 'Not confirmed by Telegram yet'],
+  ['SENT', 'Sent', 'Đã gửi', undefined],
+  ['MOCK', 'Mock', 'Giả lập', 'Not sent, saved to logs/bot_alerts.jsonl'],
+])('telegram3: %s is shown as a status only', async (delivery_status, english, vietnamese, note) => {
+  await open(FINISHED, [alertWith({ delivery_status })])
   await clickRow(0)
-  expect(find('.delivery').textContent).toContain(`Telegram: ${english}`)
+  expect(find('.delivery').textContent).toBe(`Telegram: ${english}`)
+  expect(noteIn('.delivery')).toBe(note)
   await choose('VI')
-  expect(find('.delivery').textContent).toContain(`Telegram: ${vietnamese}`)
+  expect(find('.delivery').textContent).toBe(`Telegram: ${vietnamese}`)
+})
+
+// Every reason why a message failed.
+test.each([
+  ['WRONG_TOKEN', 'Bot token rejected.', 'Sai token của bot.'],
+  ['CHAT_REFUSED', 'Bot cannot write to this chat.', 'Bot không gửi được vào chat này.'],
+  ['REJECTED', 'Message refused by Telegram.', 'Telegram từ chối tin.'],
+  ['RATE_LIMITED', 'Too many messages for Telegram.', 'Gửi quá nhiều tin.'],
+  ['UNREACHABLE', 'No connection to Telegram, nothing sent.', 'Không kết nối được Telegram, tin chưa được gửi.'],
+  ['UNCLEAR', 'Not confirmed by Telegram.', 'Telegram chưa xác nhận.'],
+  ['SERVER_STOPPED', 'Server stopped before Telegram confirmed.', 'Server tắt trước khi Telegram xác nhận.'],
+  ['NEVER_SENT', 'Alert from an older version without Telegram.', 'Alert từ phiên bản cũ, chưa có Telegram.'],
+  ['LOG_NOT_WRITTEN', 'logs/bot_alerts.jsonl could not be written.', 'Không ghi được logs/bot_alerts.jsonl.'],
+  // A reason that a later server may add, and one that every object has.
+  ['BAD_WEATHER', 'Unknown reason', 'Không rõ lý do'],
+  ['toString', 'Unknown reason', 'Không rõ lý do'],
+])('telegram1: FAILED because of %s is explained when the row is open', async (...row) => {
+  const [delivery_error, english, vietnamese] = row
+  await open(FINISHED, [alertWith({ delivery_status: 'FAILED', delivery_error })])
+  await clickRow(0)
+  expect(find('.delivery').textContent).toContain(`Telegram: Failed · ${english}`)
+  await choose('VI')
+  expect(find('.delivery').textContent).toContain(`Telegram: Gửi lỗi · ${vietnamese}`)
 })
 
 test('telegram2: the explanation follows the message, without a click', async () => {
   await open(RUNNING, [{ ...RAISED, delivery_status: 'PENDING' }])
   await clickRow(0)
   await sendAlert({ ...RAISED, delivery_status: 'FAILED', delivery_error: 'UNCLEAR' })
-  expect(find('.delivery').textContent).toContain('It is not clear whether')
+  expect(find('.delivery').textContent).toContain('Not confirmed by Telegram.')
   expect(openRows()).toEqual([0])
 })
 
-test('english1: the Vietnamese page says that reports are in English', async () => {
+test('english1: a report stays English on the Vietnamese page', async () => {
   await open(FINISHED, [FIRST])
   await clickRow(0)
   await reports[0]!.answer()
-  expect(panel()).not.toMatch(/in English|tiếng Anh/)
 
   await choose('VI')
-  expect(panel()).toContain('Nội dung báo cáo chỉ có tiếng Anh.')
+  expect(panel()).toContain('Internal simulated research note, not trading advice.')
+  expect(panel()).not.toContain('tiếng Anh') // everybody can see that
   // A screen reader has to pronounce the sentences of the report in English.
-  expect(find('.claims').closest('[lang]')!.getAttribute('lang')).toBe('en')
+  for (const part of ['.claims', '.label']) {
+    expect(find(part).closest('[lang]')!.getAttribute('lang')).toBe('en')
+  }
+})
+
+test('label1: that this is no advice stands below the title, whatever else is shown', async () => {
+  const label = 'Internal simulated research note, not trading advice.'
+  const second = () => find('.report h2').nextElementSibling!.textContent
+  await open(FINISHED, SAMPLE_DAY)
+  expect(second()).toBe(label)
+  await clickRow(0) // the report is being loaded
+  expect(second()).toBe(label)
+  await reports[0]!.answer()
+  expect(second()).toBe(label)
+  expect(panel().split(label)).toHaveLength(2) // only once
 })
 
 test('state1: a report that is not there yet says why, and then appears by itself', async () => {
   await open(RUNNING, [HOLDING])
   await clickRow(0)
-  expect(panel()).toContain('The simulated trade is not finished yet.')
+  expect(panel()).toContain('Waiting for trade')
   await sendAlert(SOLD)
-  expect(panel()).toContain('The report is waiting for its turn.')
+  expect(panel()).toContain('Queued')
   await sendAlert(WRITING)
-  expect(panel()).toContain('The report is being written.')
+  expect(panel()).toContain('Writing')
   expect(reports).toHaveLength(0) // there is nothing to load yet
 
   await sendAlert(FIRST)
@@ -637,12 +645,12 @@ test('state1: a report that is not there yet says why, and then appears by itsel
 })
 
 test.each([
-  ['WAITING_TRADE', 'The simulated trade is not finished yet.', 'Lệnh mô phỏng chưa kết thúc.'],
-  ['WAITING_REPORT', 'The report is waiting for its turn.', 'Báo cáo đang chờ đến lượt.'],
-  ['GENERATING', 'The report is being written.', 'Báo cáo đang được viết.'],
-  ['FAILED', 'The report could not be written.', 'Không viết được báo cáo.'],
-  ['NO_REPORT', 'There is no report for this alert.', 'Alert này không có báo cáo.'],
-])('state2: %s has its own sentence', async (report_status, english, vietnamese) => {
+  ['WAITING_TRADE', 'Waiting for trade', 'Chờ đóng lệnh'],
+  ['WAITING_REPORT', 'Queued', 'Chờ đến lượt'],
+  ['GENERATING', 'Writing', 'Đang viết'],
+  ['FAILED', 'Failed · See the server log', 'Bị lỗi · Xem log của server'],
+  ['NO_REPORT', 'No report · Replay stopped before', 'Không có · Replay dừng trước khi'],
+])('state2: %s is named, and explained only if something went wrong', async (report_status, english, vietnamese) => {
   await open(FINISHED, [alertWith({ report_status, verification_status: null })])
   await clickRow(0)
   expect(panel()).toContain(english)
