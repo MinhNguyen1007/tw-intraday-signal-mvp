@@ -21,7 +21,7 @@ const HEAD = [
   'TST ICT', 'Symbol', 'Side', 'Signal', 'Shares', 'Trade', 'Entry', 'Exit', 'Gross', 'Net', 'Report', 'Telegram',
 ]
 
-test('table1: the seven alerts of the sample day, as in the table of docs/PLAN.md', () => {
+test('table1: the seven alerts of the sample day', () => {
   // The returns are the ones the server sends, the tests of the engine calculate them by hand.
   // ICT is one hour behind TST: 09:15:10 - 1:00:00 = 08:15:10.
   const table = open(SAMPLE_DAY)

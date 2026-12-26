@@ -343,7 +343,7 @@ def test_card2_a_split_sell(raised):
 
 
 def test_card3_a_large_print_of_unknown_side_says_so(run_engine, make_row):
-    # Between bid and ask nobody can tell who was in a hurry (decision S1).
+    # Between bid and ask nobody can tell who was in a hurry.
     [alert] = run_engine([(2, make_row(bid1="1050.00", price="1052.00", ask1="1055.00"))])
 
     assert shown(build_message(alert)["text"]).startswith("2330 UNKNOWN · Large print\n")
@@ -423,7 +423,7 @@ def test_mock3_the_text_is_the_one_telegram_would_get(running, telegram, bot, lo
 
 
 def test_mock4_a_second_replay_adds_its_own_lines(server, log_file):
-    # As in Telegram, where the old messages stay in the chat (decision C17).
+    # As in Telegram, where the old messages stay in the chat.
     for _ in range(2):
         server.start(speed=600)
         server.finish()
@@ -690,7 +690,7 @@ def test_status5_in_mock_mode_no_browser_ever_sees_it_waiting(server):
 
 
 def test_status6_saving_a_status_never_turns_seq_back(db_file):
-    # The browsers would take a new change for an old one (decision A11).
+    # The browsers would take a new change for an old one.
     with contextlib.closing(Store(db_file)) as store:
         store.save(10, {})
         store.save_delivery(5, FIRST_ALERT, Delivery("MOCK"))
@@ -947,7 +947,7 @@ def test_stop2_a_status_of_the_replay_before_does_not_come_back(running, telegra
         assert server.get()["seq"] > before["seq"]
 
 
-# The tables of step 10, before there was a bot.
+# The tables of a database from before there was a bot.
 OLD_SCHEMA = """
 CREATE TABLE replay (id INTEGER PRIMARY KEY CHECK (id = 1), seq INTEGER NOT NULL, state TEXT NOT NULL);
 CREATE TABLE alerts (position INTEGER PRIMARY KEY, alert_id TEXT NOT NULL UNIQUE, payload TEXT NOT NULL);

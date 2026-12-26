@@ -221,7 +221,7 @@ def test_queue6_an_unexpected_error_costs_only_one_report(running, monkeypatch, 
             "report": None,
             "news": [],
         }
-    # The log says what and where, but not the text of the error (decision B13).
+    # The log says what and where, but not the text of the error.
     assert f"{SECOND_ALERT}: no report, unexpected RuntimeError" in caplog.text
     assert "broken_once" in caplog.text
     assert key not in caplog.text
@@ -820,7 +820,7 @@ class Browser:
 
 
 def dashboard(loaded, messages):
-    """What a browser shows: the list it has loaded, then every newer update (U2)."""
+    """What a browser shows: the list it has loaded, then every newer update."""
     replay = loaded["replay"]
     alerts = {alert["alert_id"]: alert for alert in loaded["alerts"]}
     for message in messages:
@@ -1031,7 +1031,7 @@ def test_ws10_a_stuck_browser_delays_nobody_and_is_cut_off(server):
     assert dashboard(empty, healthy.read()) == shown_by_api(server)
 
     # It has missed too much. It does not get old news now, but the advice to connect
-    # again (1013). Then it loads the list, as after any lost connection (U2).
+    # again (1013). Then it loads the list, as after any lost connection.
     stuck.thaw()
     stuck.wait_until_gone()
     assert stuck.closed_with == 1013

@@ -608,7 +608,7 @@ def test_key2_the_key_is_in_no_log_and_no_report(ask, caplog, capfd, provider, r
     ],
 )
 def test_key2_the_log_names_the_kind_of_error(ask, caplog, provider, code, name):
-    # Only the type (B13), but it already tells an empty quota from a wrong key.
+    # Only the type, but it already tells an empty quota from a wrong key.
     ask(provider, Status(code))
 
     assert f"the LLM call failed with {name}" in caplog.text
