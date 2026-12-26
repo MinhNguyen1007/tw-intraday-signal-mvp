@@ -1,23 +1,26 @@
-# None of this is copied by the Dockerfile either. This list is the second lock.
+# Nothing gets into the build except what the Dockerfile copies. A new file stays out until
+# it is added here, wherever it lies.
+*
 
-# Secrets
-**/.env*
+# The program and its data
+!requirements.txt
+!docker-entrypoint.sh
+!config.json
+!data/ticks.csv
+!data/news.json
+!app/*.py
 
-# Results of running the program
-logs/
-var/
+# The source of the dashboard, which is built inside the image
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/tsconfig.json
+!frontend/vite.config.ts
+!frontend/src/*.ts
+!frontend/src/*.tsx
+!frontend/src/*.css
+!frontend/src/*.svg
 
-# Built or installed again inside the image
-**/node_modules
-**/dist
-**/__pycache__
-.venv/
-
-# Not needed to run
-.git
-.claude/
-.pytest_cache/
-**/CLAUDE.md
-docs/
-tests/
-Trial_Engineering_Task/
+# Used by the tests only
+frontend/src/*.test.*
+frontend/src/testData.ts
