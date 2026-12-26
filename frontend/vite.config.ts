@@ -1,0 +1,19 @@
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vitest/config'
+
+// Only for `npm run dev`. The built page is served by FastAPI itself, so it needs no proxy.
+// Not "localhost": uvicorn listens on 127.0.0.1 only, and on Windows localhost can mean ::1.
+const API = 'http://127.0.0.1:8000'
+
+export default defineConfig({
+  plugins: [react()],
+  // Otherwise a test that reads a CSS file gets an empty text.
+  test: { css: true },
+  server: {
+    proxy: {
+      '/alerts': API,
+      '/replay': API,
+      '/ws': { target: API, ws: true },
+    },
+  },
+})

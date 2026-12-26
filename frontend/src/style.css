@@ -1,0 +1,432 @@
+:root {
+  color-scheme: light;
+  --band: #101d2c;
+  --band-line: #2a3b4f;
+  --band-ink: #f4f7fa;
+  --band-soft: #a9b8c8;
+  --page: #f1f4f7;
+  --panel: #ffffff;
+  --line: #d9e0e7;
+  --ink: #15212e;
+  --soft: #55636f;
+  --accent: #1b5fae;
+  --accent-dark: #164f92;
+  --accent-tint: #e6effa;
+  --good: #14803a;
+  --bad: #c02d2e;
+  --bad-tint: #fdeeee;
+  --caution: #96600a;
+  --caution-tint: #fdf4e0;
+  font: 15px/1.45 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+body {
+  background: var(--page);
+  color: var(--ink);
+}
+
+h1,
+h2 {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.wide {
+  width: 100%;
+  max-width: 1360px;
+  margin-inline: auto;
+  padding-inline: clamp(16px, 2.5vw, 32px);
+}
+
+/* --- Title and session time --- */
+
+.band {
+  background: var(--band);
+  color: var(--band-ink);
+  padding-block: 18px 22px;
+}
+
+.title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.title-row h1 {
+  font-size: 1.2rem;
+}
+
+.title-row p {
+  color: var(--band-soft);
+}
+
+.connection {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.connection::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--band-soft);
+}
+
+.title-row [data-connection='LIVE'] {
+  color: var(--band-ink);
+}
+
+.connection[data-connection='LIVE']::before {
+  background: #35c46a;
+}
+
+.title-row [data-connection='RECONNECTING'] {
+  color: #ffd079;
+}
+
+.connection[data-connection='RECONNECTING']::before {
+  background: #ffb938;
+}
+
+.clock-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px 56px;
+  margin-top: 20px;
+}
+
+.clock p:first-child {
+  color: var(--band-soft);
+}
+
+.clock p:first-child span {
+  color: var(--band-ink);
+  margin-left: 4px;
+}
+
+.clock .digits {
+  font-size: 3.2rem;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  /* Every digit is equally wide, so the clock does not jump while it runs. */
+  font-variant-numeric: tabular-nums;
+  min-width: 3.75em; /* as wide as a time, also while there is none */
+}
+
+.clock .digits[data-empty='true'] {
+  color: #6f8196;
+  font-weight: 400;
+}
+
+.session {
+  display: flex;
+  gap: 16px 40px;
+  margin-left: auto;
+  padding-bottom: 6px;
+}
+
+.session dt {
+  color: var(--band-soft);
+}
+
+.session dd {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Panels --- */
+
+main {
+  display: grid;
+  gap: 16px;
+  padding-block: 20px 32px;
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 16px 20px;
+  min-width: 0;
+}
+
+.warning {
+  background: var(--caution-tint);
+  border: 1px solid #ecd29a;
+  border-radius: 8px;
+  color: #5f3d05;
+  padding: 10px 20px;
+}
+
+/* --- Replay control --- */
+
+.control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 28px;
+}
+
+.status {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--soft);
+}
+
+.status .name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.status .name::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #8a97a4;
+}
+
+.status[data-status='RUNNING'] .name {
+  color: var(--accent);
+}
+.status[data-status='FINISHED'] .name {
+  color: var(--good);
+}
+.status[data-status='FAILED'] .name {
+  color: var(--bad);
+}
+.status[data-status='INTERRUPTED'] .name {
+  color: var(--caution);
+}
+.status[data-status]:not([data-status='IDLE']) .name::before {
+  background: currentColor;
+}
+
+fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+legend {
+  float: left; /* puts it on the same line as the choices */
+  color: var(--soft);
+  margin-right: 6px;
+  padding: 0;
+}
+
+fieldset label {
+  position: relative;
+}
+
+/* The radio button lies invisibly over its label, so keyboard and screen reader still work. */
+fieldset input[type='radio'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+fieldset label span,
+fieldset input[type='text'],
+button {
+  display: block;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  line-height: 36px;
+  padding: 0 14px;
+}
+
+fieldset label:hover span {
+  border-color: #9fb0c1;
+}
+
+fieldset input:checked + span {
+  background: var(--accent-tint);
+  border-color: var(--accent);
+  color: var(--accent-dark);
+  font-weight: 600;
+}
+
+fieldset input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+fieldset input[type='text'] {
+  width: 104px;
+}
+
+fieldset input[type='text']::placeholder {
+  color: #6b7885;
+}
+
+fieldset input[aria-invalid='true'] {
+  border-color: var(--bad);
+}
+
+button {
+  min-width: 148px;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--accent-dark);
+}
+
+fieldset:disabled {
+  opacity: 0.6;
+}
+
+fieldset:disabled input {
+  cursor: not-allowed;
+}
+
+button:disabled {
+  background: #e4e9ee;
+  border-color: #e4e9ee;
+  color: #5b6875;
+  cursor: not-allowed;
+}
+
+.problem {
+  flex-basis: 100%;
+  background: var(--bad-tint);
+  border-radius: 6px;
+  color: #9c2021;
+  padding: 8px 12px;
+}
+
+.problem:empty {
+  display: none;
+}
+
+/* --- Counts --- */
+
+.counts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding-inline: 0;
+}
+
+.counts > div {
+  padding-inline: 20px;
+}
+
+.counts > div + div {
+  border-left: 1px solid var(--line);
+}
+
+.counts .number {
+  font-size: 1.9rem;
+  font-weight: 600;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.counts .meaning {
+  color: var(--soft);
+  font-size: 0.87rem;
+}
+
+/* --- Alerts and report --- */
+
+.results {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 16px;
+}
+
+.results .panel {
+  min-height: 240px;
+}
+
+.badge {
+  display: inline-block;
+  background: var(--accent-tint);
+  border-radius: 10px;
+  color: var(--accent-dark);
+  font-size: 0.87rem;
+  margin-left: 4px;
+  padding: 0 9px;
+}
+
+.empty {
+  color: var(--soft);
+  margin-top: 8px;
+}
+
+/* --- Narrow screens --- */
+
+@media (max-width: 1000px) {
+  .session {
+    margin-left: 0;
+  }
+  .results {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .results .panel {
+    min-height: 150px;
+  }
+}
+
+@media (max-width: 760px) {
+  .counts {
+    grid-template-columns: 1fr 1fr;
+    row-gap: 16px;
+  }
+  .counts > div:nth-child(odd) {
+    border-left: 0;
+  }
+}
+
+@media (max-width: 520px) {
+  .clock-row {
+    gap: 14px 24px;
+  }
+  .clock .digits {
+    font-size: 2.3rem;
+  }
+  .panel:not(.counts),
+  .counts > div {
+    padding-inline: 12px;
+  }
+  button {
+    width: 100%;
+  }
+}
