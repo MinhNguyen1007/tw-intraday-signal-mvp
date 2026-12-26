@@ -1,0 +1,28 @@
+# docker compose up --build, then open http://127.0.0.1:8000/
+services:
+  app:
+    build: .
+    ports:
+      # 127.0.0.1: only this computer can connect, because /ws/alerts does not check who does.
+      # Port 8000 is taken? Set APP_PORT to another one.
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
+    env_file:
+      # Read when the container starts, never copied into the image. Without it everything
+      # still runs, with template reports and without Telegram.
+      - path: .env
+        required: false
+    environment:
+      # Ollama runs on the computer. Inside a container, localhost is the container itself.
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    extra_hosts:
+      # Docker Desktop knows this name anyway, Docker on Linux does not.
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - database:/app/var
+      - ./logs:/app/logs
+    # Passes the signal to stop on to the server, also while it is still starting.
+    init: true
+
+volumes:
+  # Survives "docker compose down". "docker compose down -v" deletes it.
+  database:

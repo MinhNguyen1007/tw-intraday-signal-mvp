@@ -1,0 +1,23 @@
+# None of this is copied by the Dockerfile either. This list is the second lock.
+
+# Secrets
+**/.env*
+
+# Results of running the program
+logs/
+var/
+
+# Built or installed again inside the image
+**/node_modules
+**/dist
+**/__pycache__
+.venv/
+
+# Not needed to run
+.git
+.claude/
+.pytest_cache/
+CLAUDE.md
+docs/
+tests/
+Trial_Engineering_Task/
