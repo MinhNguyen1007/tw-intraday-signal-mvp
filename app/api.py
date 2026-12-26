@@ -1,4 +1,4 @@
-"""Module 3: the HTTP API of the replay service.
+"""Module 3: the HTTP API of the replay service, and the built dashboard.
 
     uvicorn app.api:app --timeout-graceful-shutdown 3
 
@@ -9,6 +9,7 @@ the replay, so none of them can see a half-finished change.
 """
 
 import asyncio
+import mimetypes
 from collections.abc import AsyncIterator
 from contextlib import closing
 from dataclasses import dataclass
@@ -16,10 +17,12 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import (
+    APIRouter,
     Depends,
     FastAPI,
     HTTPException,
     Request,
+    Response,
     WebSocket,
     WebSocketDisconnect,
     status,
@@ -72,7 +75,7 @@ async def get_replay(
 
 ReplayDep = Annotated[Replay, Depends(get_replay, scope="lifespan")]
 
-app = FastAPI(title="Taiwan intraday signal replay", description="Internal research, mock data.")
+router = APIRouter()
 
 
 class StartReplay(BaseModel):
@@ -82,7 +85,6 @@ class StartReplay(BaseModel):
     speed: Annotated[float, Field(gt=0, allow_inf_nan=False, strict=True)] = DEFAULT_SPEED
 
 
-@app.exception_handler(RequestValidationError)
 async def invalid_request(request: Request, error: RequestValidationError) -> JSONResponse:
     # The default answer repeats the bad value. It fails for NaN and infinity, which do not
     # exist in JSON, and the client would get a 500 instead of a 422.
@@ -90,7 +92,7 @@ async def invalid_request(request: Request, error: RequestValidationError) -> JS
     return JSONResponse({"detail": problems}, status_code=422)
 
 
-@app.post("/replay/start", status_code=202)
+@router.post("/replay/start", status_code=202)
 async def start_replay(replay: ReplayDep, options: StartReplay = StartReplay()) -> dict:
     """Clear the previous result and replay the day in the background."""
     try:
@@ -100,13 +102,13 @@ async def start_replay(replay: ReplayDep, options: StartReplay = StartReplay()) 
     return {"replay": replay.state()}
 
 
-@app.get("/alerts")
+@router.get("/alerts")
 async def list_alerts(replay: ReplayDep) -> dict:
     """The alerts raised so far, and how far the replay is."""
     return replay.snapshot()
 
 
-@app.get("/alerts/{alert_id}/report")
+@router.get("/alerts/{alert_id}/report")
 async def read_report(alert_id: str, replay: ReplayDep) -> dict:
     """The research report of one alert, or what it is still waiting for."""
     report = replay.report(alert_id)
@@ -115,7 +117,7 @@ async def read_report(alert_id: str, replay: ReplayDep) -> dict:
     return report
 
 
-@app.websocket("/ws/alerts")
+@router.websocket("/ws/alerts")
 async def stream_alerts(websocket: WebSocket, replay: ReplayDep) -> None:
     """Every change as {"seq", "type", "data"}, see the types in app/replay.py.
 
@@ -141,3 +143,37 @@ async def _send_messages(websocket: WebSocket, messages: asyncio.Queue[str | Non
         await websocket.close(status.WS_1013_TRY_AGAIN_LATER, "too slow, please reconnect")
     except WebSocketDisconnect:
         pass  # stream_alerts is told as well
+
+
+def dashboard(build: Path) -> APIRouter:
+    """The files that `npm run build` wrote. The API works without them."""
+
+    def check(response: Response) -> None:
+        if not (build / "index.html").is_file():
+            hint = "The dashboard has not been built. Run `npm run build` in the folder frontend."
+            raise HTTPException(404, hint)
+        # "no-cache" lets a browser keep a file, but it must ask each time if it is still the
+        # current one. An old page would ask for scripts that the next build has deleted.
+        response.headers["Cache-Control"] = "no-cache"
+
+    # On Windows the registry decides what .js is. A browser runs no script called text/plain.
+    mimetypes.add_type("text/javascript", ".js")
+
+    files = APIRouter(dependencies=[Depends(check)])
+    # check_dir: the folder may be missing, or appear while the server runs. fallback: there
+    # is only one page, so an unknown address is a mistake and gets a 404.
+    files.frontend("/", directory=build, check_dir=False, fallback=None)
+    return files
+
+
+def create_app(build: Path) -> FastAPI:
+    """`build` is the folder with the built dashboard."""
+    app = FastAPI(title="Taiwan intraday signal replay", description="Internal research, mock data.")
+    app.add_exception_handler(RequestValidationError, invalid_request)
+    app.include_router(router)
+    # FastAPI looks here only if nothing above matches, so no file can hide an endpoint.
+    app.include_router(dashboard(build))
+    return app
+
+
+app = create_app(ROOT / "frontend" / "dist")
