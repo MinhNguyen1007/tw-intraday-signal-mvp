@@ -722,6 +722,57 @@ code {
   font-variant-numeric: tabular-nums;
 }
 
+/* --- Wide screens --- */
+
+@media (min-width: 1440px) {
+  .wide {
+    max-width: 1744px; /* 1680 for the content, 32 on each side */
+  }
+  /* The title takes one line in both languages. If a font is too wide for that, the title
+     wraps and not the clocks. */
+  .band .wide {
+    grid-template-columns: fit-content(480px) minmax(max-content, 1fr) auto;
+  }
+  /* The report gets most of the new room. The table stays at least as wide as at 1366. */
+  .results {
+    grid-template-columns: minmax(904px, 16fr) minmax(0, 9fr);
+  }
+  /* All sources end at the right edge. A source shares the last line of its sentence, and
+     takes a line of its own only if it does not fit there. */
+  .claims li {
+    display: flow-root;
+  }
+  .claims li p:first-child {
+    display: inline;
+  }
+  .claims .sources {
+    float: right;
+    line-height: 1.45rem; /* as high as a line of the sentence */
+    margin-left: 12px;
+  }
+}
+
+/* Everything a little larger, but only where the alerts of a whole day still fit. */
+@media (min-width: 1800px) and (min-height: 850px) {
+  :root {
+    font-size: 16px;
+  }
+  .alerts th,
+  .alerts td {
+    padding: 5px 10px;
+  }
+  /* "Waiting for exit" fits on one line, with 1% from the first and the last column. */
+  .alerts col:first-child {
+    width: 8.2%;
+  }
+  .alerts col:nth-child(11) {
+    width: 12%;
+  }
+  .alerts col:last-child {
+    width: 8%;
+  }
+}
+
 /* --- Narrow screens --- */
 
 @media (max-width: 1340px) {
