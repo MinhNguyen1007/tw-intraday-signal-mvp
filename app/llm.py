@@ -6,6 +6,7 @@ workflow in report.py then asks again or writes the template report.
 """
 
 import json
+import logging
 import math
 import os
 from collections.abc import Mapping
@@ -15,6 +16,8 @@ from urllib.parse import urlsplit
 from dotenv import dotenv_values
 
 from app.report import LLM, NO_API_KEY, NO_MODEL, Unavailable
+
+logger = logging.getLogger(__name__)
 
 GEMINI = "gemini"
 OLLAMA = "ollama"
@@ -41,7 +44,7 @@ def read_env(path: Path) -> dict[str, str | None]:
 
 
 def connect_llm(env: Mapping[str, str | None]) -> LLM | Unavailable | None:
-    """The LLM to write reports with, or None if no provider is chosen.
+    """The LLM to write reports with, or None if no provider is chosen. The log says which.
 
     Nothing is sent yet. A mistyped setting raises InvalidSettings, so the program can
     stop at the start instead of quietly writing template reports all day.
@@ -54,14 +57,19 @@ def connect_llm(env: Mapping[str, str | None]) -> LLM | Unavailable | None:
     if provider not in ("", GEMINI, OLLAMA):
         raise InvalidSettings(f"LLM_PROVIDER must be {GEMINI}, {OLLAMA} or empty")
     timeout_sec = _seconds(setting("LLM_TIMEOUT_SEC"))
+    # WARNING, because Python hides INFO unless logging has been configured.
     if not provider:
+        logger.warning("Reports: no AI, every report is a template")
         return None
 
     key = setting("GOOGLE_API_KEY")
     if provider == GEMINI and not key:
+        logger.warning("Reports: no AI, because GOOGLE_API_KEY is missing in .env")
         return Unavailable(provider, NO_API_KEY)
-    model = setting("GEMINI_MODEL" if provider == GEMINI else "OLLAMA_MODEL")
+    model_name = "GEMINI_MODEL" if provider == GEMINI else "OLLAMA_MODEL"
+    model = setting(model_name)
     if not model:
+        logger.warning("Reports: no AI, because %s is missing in .env", model_name)
         return Unavailable(provider, NO_MODEL)
 
     # The schema differs from alert to alert, so it goes with each request.
@@ -69,6 +77,17 @@ def connect_llm(env: Mapping[str, str | None]) -> LLM | Unavailable | None:
         chat, schema_option = _gemini(model, key), "response_json_schema"
     else:
         chat, schema_option = _ollama(model, _address(setting("OLLAMA_BASE_URL"))), "format"
+
+    # Somebody may have pasted the key into the line of the model, and then it must not be
+    # shown. Every key has capital letters, while the names of Gemini models have none.
+    if (key and key in model) or (provider == GEMINI and model != model.lower()):
+        logger.warning(
+            "Reports: written by %s, but %s in .env does not look like a model",
+            provider,
+            model_name,
+        )
+    else:
+        logger.warning("Reports: written by %s, model %s", provider, model)
 
     async def write(prompt: str, schema: dict) -> object:
         return read_answer((await chat.ainvoke(prompt, **{schema_option: schema})).text)

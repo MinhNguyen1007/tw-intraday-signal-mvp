@@ -5,7 +5,7 @@ pretend to be Gemini and Ollama, and the real client libraries talk to them. So 
 can count the requests that really left the program, also those of a hidden retry.
 
 cfg: what .env decides.          call: one request per answer, and every way to fail.
-again: asking again when the service is overloaded.
+who: the line at the start.      again: asking again when the service is overloaded.
 json: how the answer is read.    key: the API key stays secret.
 env: reading the .env file.      cli: the command that tries it out.
 """
@@ -15,8 +15,10 @@ import io
 import json
 import logging
 import os
+import shutil
 import socket
 import ssl
+import subprocess
 import sys
 import threading
 import time
@@ -364,6 +366,162 @@ def test_cfg8_a_failing_provider_is_not_replaced_by_the_other_one(servers, provi
     assert outcome(result) == ("FALLBACK", "LLM_ERROR", 1)
     assert result["provider"] == provider
     assert servers[other].requests == []
+
+
+# --- who: the line at the start, and switching between the two ------------
+
+MODELS = {"gemini": "gemini-3.8-flash", "ollama": "granite4:3b"}
+
+
+def reports_lines(caplog):
+    return [r.getMessage() for r in caplog.records if r.getMessage().startswith("Reports:")]
+
+
+@pytest.mark.parametrize("provider", BOTH)
+def test_who1_the_log_names_the_provider_and_the_model(servers, caplog, provider):
+    with caplog.at_level(logging.DEBUG):
+        connect_llm(settings(servers, provider))
+
+    # Both are filled in, but only the chosen one is named.
+    assert reports_lines(caplog) == [f"Reports: written by {provider}, model {MODELS[provider]}"]
+    assert KEY not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("changes", "line"),
+    [
+        ({"LLM_PROVIDER": ""}, "Reports: no AI, every report is a template"),
+        (
+            {"LLM_PROVIDER": "gemini", "GOOGLE_API_KEY": ""},
+            "Reports: no AI, because GOOGLE_API_KEY is missing in .env",
+        ),
+        (
+            {"LLM_PROVIDER": "gemini", "GEMINI_MODEL": " "},
+            "Reports: no AI, because GEMINI_MODEL is missing in .env",
+        ),
+        (
+            {"LLM_PROVIDER": "ollama", "OLLAMA_MODEL": ""},
+            "Reports: no AI, because OLLAMA_MODEL is missing in .env",
+        ),
+    ],
+    ids=["none", "no key", "no gemini model", "no ollama model"],
+)
+def test_who2_without_a_usable_llm_the_log_says_why(servers, caplog, changes, line):
+    connect_llm(settings(servers, "gemini", **changes))
+
+    assert reports_lines(caplog) == [line]
+    assert KEY not in caplog.text
+
+
+# Real keys have capital letters, the names of Gemini models have none.
+@pytest.mark.parametrize("pasted", ["AIzaSyMadeUp-1234", f"models/{KEY}"])
+@pytest.mark.parametrize("provider", BOTH)
+def test_who3_a_key_pasted_into_the_line_of_the_model_is_not_logged(
+    servers, caplog, provider, pasted
+):
+    lines = {"GOOGLE_API_KEY": pasted.removeprefix("models/"), "GEMINI_MODEL": pasted}
+    if provider == "gemini":  # the two lines are swapped, so nothing else gives the key away
+        lines["GOOGLE_API_KEY"] = "gemini-3.8-flash"
+
+    connect_llm(settings(servers, provider, **lines, OLLAMA_MODEL=pasted))
+
+    name = {"gemini": "GEMINI_MODEL", "ollama": "OLLAMA_MODEL"}[provider]
+    assert reports_lines(caplog) == [
+        f"Reports: written by {provider}, but {name} in .env does not look like a model"
+    ]
+    assert pasted not in caplog.text
+
+
+def test_who4_an_ollama_model_may_have_capital_letters(servers, caplog):
+    model = "hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M"
+
+    connect_llm(settings(servers, "ollama", OLLAMA_MODEL=model))
+
+    assert reports_lines(caplog) == [f"Reports: written by ollama, model {model}"]
+
+
+ENV_WITH_BOTH = """\
+LLM_PROVIDER={provider}
+GOOGLE_API_KEY={key}
+GEMINI_MODEL=gemini-3.8-flash
+OLLAMA_BASE_URL={ollama}
+OLLAMA_MODEL=granite4:3b
+"""
+
+
+def test_who5_only_the_line_llm_provider_decides(servers, env_file, caplog):
+    def write_a_report(provider):
+        for server in servers.values():
+            server.requests.clear()
+            server.replies = [json.dumps(GOOD)]
+        caplog.clear()
+        text = ENV_WITH_BOTH.format(provider=provider, key=KEY, ollama=servers["ollama"].url)
+        llm = connect_llm(read_env(env_file(text)))
+        result = asyncio.run(write_report(ALERT, NEWS, llm))
+        asked = {name: len(server.requests) for name, server in servers.items()}
+        return result["provider"], outcome(result)[0], asked, reports_lines(caplog)
+
+    # There and back, and the template in between.
+    gemini = ("gemini", "VERIFIED", {"gemini": 1, "ollama": 0},
+              ["Reports: written by gemini, model gemini-3.8-flash"])  # fmt: skip
+    ollama = ("ollama", "VERIFIED", {"gemini": 0, "ollama": 1},
+              ["Reports: written by ollama, model granite4:3b"])  # fmt: skip
+    nobody = (None, "FALLBACK", {"gemini": 0, "ollama": 0},
+              ["Reports: no AI, every report is a template"])  # fmt: skip
+    assert write_a_report("gemini") == gemini
+    assert write_a_report("ollama") == ollama
+    assert write_a_report("") == nobody
+    assert write_a_report("gemini") == gemini
+
+
+@pytest.mark.parametrize(
+    ("provider", "name", "model"),
+    [("gemini", "GEMINI_MODEL", "gemini-9-tiny"), ("ollama", "OLLAMA_MODEL", "tiny:1b")],
+)
+def test_who6_another_model_is_asked_and_named(ask, servers, caplog, provider, name, model):
+    ask(provider, json.dumps(GOOD), **{name: model})
+
+    (request,) = servers[provider].requests
+    asked = request["path"] if provider == "gemini" else request["body"]["model"]
+    assert model in asked and MODELS[provider] not in asked
+    assert reports_lines(caplog) == [f"Reports: written by {provider}, model {model}"]
+
+
+@pytest.mark.parametrize("provider", [*BOTH, ""])
+def test_who7_a_real_server_says_it_in_the_console(tmp_path, provider):
+    """As test_mode5 in test_bot.py: whether a line can be seen depends on the real console."""
+    project = tmp_path / "project"
+    shutil.copytree(ROOT / "app", project / "app", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(ROOT / "data", project / "data")
+    shutil.copy(ROOT / "config.json", project)
+    text = ENV_WITH_BOTH.format(provider=provider, key=KEY, ollama="http://127.0.0.1:9")
+    (project / ".env").write_text(text, encoding="utf-8")
+    ours = ("LLM_", "GOOGLE_", "GEMINI_", "OLLAMA_", "TELEGRAM_")
+    env = {name: value for name, value in os.environ.items() if not name.startswith(ours)}
+    console = tmp_path / "console.txt"
+
+    with console.open("wb") as output:
+        server = subprocess.Popen(
+            [sys.executable, "-m", "uvicorn", "app.api:app", "--port", "0", "--log-level", "debug"],
+            cwd=project, env=env, stdout=output, stderr=output,
+        )  # fmt: skip
+        try:
+            deadline = time.monotonic() + 60
+            while b"startup complete" not in console.read_bytes():
+                assert time.monotonic() < deadline and server.poll() is None
+                time.sleep(0.05)
+        finally:
+            server.kill()
+            server.wait()
+
+    printed = console.read_text(encoding="utf-8")
+    expected = {
+        "gemini": "Reports: written by gemini, model gemini-3.8-flash",
+        "ollama": "Reports: written by ollama, model granite4:3b",
+        "": "Reports: no AI, every report is a template",
+    }
+    assert [line for line in printed.splitlines() if "Reports:" in line] == [expected[provider]]
+    assert KEY not in printed
 
 
 # --- call: one request per answer, and every way to fail ------------------
@@ -721,7 +879,8 @@ def test_key4_a_key_that_cannot_be_sent_is_an_ordinary_error(ask, servers, caplo
 
 @pytest.fixture
 def env_file(tmp_path, monkeypatch):
-    for name in ("LLM_PROVIDER", "OLLAMA_MODEL", "GOOGLE_API_KEY"):
+    for name in ("LLM_PROVIDER", "LLM_TIMEOUT_SEC", "GOOGLE_API_KEY", "GEMINI_MODEL",
+                 "OLLAMA_BASE_URL", "OLLAMA_MODEL"):  # fmt: skip
         monkeypatch.delenv(name, raising=False)
 
     def write(content):
