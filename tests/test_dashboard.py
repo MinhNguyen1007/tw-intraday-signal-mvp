@@ -1,4 +1,4 @@
-"""Tests for how FastAPI serves the built dashboard (R30, R31): create_app in app/api.py.
+"""Tests for how FastAPI serves the built dashboard: create_app in app/api.py.
 
 The page here is a small stand-in for what `npm run build` writes to frontend/dist, in the
 folder of each test. So these tests need neither Node nor a build, and a real build on this

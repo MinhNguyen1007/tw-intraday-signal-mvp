@@ -1,4 +1,4 @@
-"""Tests for what happens next to the replay: the report queue and the WebSocket (R28, R29).
+"""Tests for what happens next to the replay: the report queue and the WebSocket.
 
 queue: who writes which report, when, and what if something goes wrong.
 note:  the finished report, as GET /alerts/{alert_id}/report returns it.

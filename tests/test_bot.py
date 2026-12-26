@@ -1,4 +1,4 @@
-"""Tests for Module 4 (R34, R35): app/bot.py, and how app/replay.py uses it.
+"""Tests for Module 4: app/bot.py, and how app/replay.py uses it.
 
 mode:   what .env decides: the real Telegram, or mock mode.
 card:   the message itself.

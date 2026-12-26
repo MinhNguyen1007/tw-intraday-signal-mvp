@@ -1,4 +1,4 @@
-"""Tests for app/llm.py and app/try_llm.py: Gemini and Ollama, chosen in .env (R19, R38).
+"""Tests for app/llm.py and app/try_llm.py: Gemini and Ollama, chosen in .env.
 
 No test needs the internet, a key or Ollama. Two small HTTP servers on this machine
 pretend to be Gemini and Ollama, and the real client libraries talk to them. So a test

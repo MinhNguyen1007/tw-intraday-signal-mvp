@@ -1,4 +1,4 @@
-"""Tests for app/verifier.py, the gate every report must pass (R23, R25).
+"""Tests for app/verifier.py, the gate every report must pass.
 
 Default alert: the 2330 large print at 09:15:10, 1055 * 1500 = 1,582,500 TWD,
 gross -0.9434 %, net -1.5081 %. A report is a list of claims. Each claim has a

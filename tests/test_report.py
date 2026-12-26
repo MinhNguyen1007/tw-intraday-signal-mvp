@@ -1,4 +1,4 @@
-"""Tests for app/report.py, the LangGraph workflow that writes a report (R19-R24, R26).
+"""Tests for app/report.py, the LangGraph workflow that writes a report.
 
 No test uses a real LLM or the network. A FakeLLM gives prepared answers and keeps
 every prompt it received, so a test can check exactly what an LLM would have seen.
