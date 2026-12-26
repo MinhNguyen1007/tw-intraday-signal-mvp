@@ -133,6 +133,11 @@ test.each([
   ['report_status', 'SLEEPING'],
   ['verification_status', 'TRUE'],
   ['verification_status', null], // DONE, but nobody says how the check went
+  ['delivery_status', 'SLEEPING'],
+  ['delivery_status', undefined], // a server from before the bot
+  ['delivery_status', 'FAILED'], // without a reason
+  ['delivery_error', 'WRONG_TOKEN'], // a reason, but nothing has failed
+  ['delivery_error', 401],
 ])('row2: an alert with %s = %j is refused', (field, value) => {
   expect(read({ seq: 5, type: 'alert', data: { ...FIRST, [field]: value } })).toBeNull()
 })
@@ -140,6 +145,13 @@ test.each([
 test('row3: a report that is not finished cannot be verified', () => {
   const alert = { ...FIRST, report_status: 'GENERATING', verification_status: 'VERIFIED' }
   expect(read({ seq: 5, type: 'alert', data: alert })).toBeNull()
+})
+
+test('row4: a message that failed has a reason, also one that is new to this page', () => {
+  for (const delivery_error of ['WRONG_TOKEN', 'BAD_WEATHER']) {
+    const alert = { ...FIRST, delivery_status: 'FAILED', delivery_error }
+    expect(read({ seq: 5, type: 'alert', data: alert })?.data).toEqual(alert)
+  }
 })
 
 // --- The answer of GET /alerts/{alert_id}/report ---

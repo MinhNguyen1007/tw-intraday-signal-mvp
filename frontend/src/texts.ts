@@ -6,6 +6,8 @@
 // The same in both languages: stock codes, BUY and SELL, VERIFIED and FALLBACK, alert ids and
 // the way numbers are written. Vietnamese keeps the words tick, replay, alert, gross and net.
 
+import type { Alert } from './messages.ts'
+
 const en = {
   name: 'English',
   language: 'Language',
@@ -133,6 +135,34 @@ const en = {
     VERIFICATION_FAILED: 'The text of the AI failed the check twice, so it was not used.',
   },
   unknownReason: 'The reason is not known to this page.',
+
+  delivery: { PENDING: 'Waiting', SENT: 'Sent', MOCK: 'Mock', FAILED: 'Failed' },
+  deliveryMeaning: {
+    PENDING: 'The message is waiting for its turn, or for the answer of Telegram.',
+    SENT: 'Telegram has accepted the message.',
+    MOCK: 'Nothing was sent. The message was written to logs/bot_alerts.jsonl on the server.',
+  },
+  deliveryErrors: {
+    WRONG_TOKEN:
+      'Telegram does not know this bot. Check TELEGRAM_BOT_TOKEN in the file .env, then' +
+      ' restart the server.',
+    CHAT_REFUSED:
+      'The bot may not write to this chat. Press Start in the chat with the bot, and check' +
+      ' TELEGRAM_CHAT_ID in the file .env.',
+    REJECTED: 'Telegram refused the message. The log of the server has the error number.',
+    RATE_LIMITED: 'Telegram had too many messages to accept this one, even at the last attempt.',
+    UNREACHABLE:
+      'Telegram could not be reached, so nothing was sent. Check the internet connection of the' +
+      ' server.',
+    UNCLEAR:
+      'It is not clear whether the message arrived. It was not sent again, so that it cannot' +
+      ' arrive twice.',
+    SERVER_STOPPED:
+      'The server stopped before Telegram had confirmed the message. It was not sent again.',
+    NEVER_SENT: 'This alert is from an older version of the server, which sent no messages.',
+    LOG_NOT_WRITTEN:
+      'The message could not be written to logs/bot_alerts.jsonl. The log of the server says why.',
+  },
   onlyEnglish: 'The report is in English only.', // shown on the other pages, not on this one
   source: 'Source',
   citedNews: 'Cited news',
@@ -272,6 +302,30 @@ const vi: Texts = {
       'Bản do AI viết không qua được bước kiểm tra cả hai lần, nên không được dùng.',
   },
   unknownReason: 'Trang này chưa biết lý do.',
+
+  delivery: { PENDING: 'Đang chờ', SENT: 'Đã gửi', MOCK: 'Giả lập', FAILED: 'Gửi hỏng' },
+  deliveryMeaning: {
+    PENDING: 'Tin đang chờ đến lượt gửi, hoặc đang chờ Telegram trả lời.',
+    SENT: 'Telegram đã nhận tin.',
+    MOCK: 'Không gửi gì cả. Nội dung tin được ghi vào logs/bot_alerts.jsonl trên server.',
+  },
+  deliveryErrors: {
+    WRONG_TOKEN:
+      'Telegram không nhận ra bot này. Hãy kiểm tra TELEGRAM_BOT_TOKEN trong file .env, rồi mở' +
+      ' lại server.',
+    CHAT_REFUSED:
+      'Bot không được phép gửi tin vào chat này. Hãy bấm Start trong chat với bot, và kiểm tra' +
+      ' TELEGRAM_CHAT_ID trong file .env.',
+    REJECTED: 'Telegram từ chối tin này. Xem mã lỗi trong log của server.',
+    RATE_LIMITED: 'Telegram báo đang nhận quá nhiều tin, kể cả ở lần thử cuối.',
+    UNREACHABLE:
+      'Không kết nối được tới Telegram nên chưa gửi gì. Hãy kiểm tra mạng của máy chạy server.',
+    UNCLEAR: 'Không rõ tin đã tới hay chưa. Tin không được gửi lại, để tránh bị trùng.',
+    SERVER_STOPPED:
+      'Server đã tắt trước khi Telegram xác nhận đã nhận tin. Tin không được gửi lại.',
+    NEVER_SENT: 'Alert này có từ phiên bản cũ của server, lúc chưa có phần gửi tin.',
+    LOG_NOT_WRITTEN: 'Không ghi được tin vào logs/bot_alerts.jsonl. Xem lý do trong log của server.',
+  },
   onlyEnglish: 'Nội dung báo cáo chỉ có tiếng Anh.',
   source: 'Nguồn',
   citedNews: 'Tin được trích dẫn',
@@ -302,6 +356,18 @@ const REASONS: [RegExp, string][] = [
     'lỗi ngoài dự kiến ($1). Hãy xem log của server.',
   ],
 ]
+
+/** The sentence for a reason of the server. A newer server may have one that is not here. */
+export function explainReason(reasons: Record<string, string>, reason: string | null, t: Texts): string {
+  const known = Object.entries(reasons).find(([code]) => code === reason)
+  return known ? known[1] : t.unknownReason
+}
+
+/** What the status of a Telegram message means, or why the message has failed. */
+export function explainDelivery(alert: Alert, t: Texts): string {
+  if (alert.delivery_status !== 'FAILED') return t.deliveryMeaning[alert.delivery_status]
+  return explainReason(t.deliveryErrors, alert.delivery_error, t)
+}
 
 export const TEXTS = { en, vi }
 

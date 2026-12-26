@@ -26,6 +26,8 @@ export const FIRST = sent({
   params: { hold_minutes: 15, slippage_bps: 5 },
   report_status: 'DONE',
   verification_status: 'FALLBACK',
+  delivery_status: 'MOCK',
+  delivery_error: null,
 })
 
 /** The first alert with some changes. Those of `simulation` go into the simulation. */

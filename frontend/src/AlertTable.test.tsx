@@ -18,7 +18,7 @@ function open(alerts: Alert[], language: Language = 'en') {
 }
 
 const HEAD = [
-  'TST ICT', 'Symbol', 'Side', 'Signal', 'Shares', 'Trade', 'Entry', 'Exit', 'Gross', 'Net', 'Report',
+  'TST ICT', 'Symbol', 'Side', 'Signal', 'Shares', 'Trade', 'Entry', 'Exit', 'Gross', 'Net', 'Report', 'Telegram',
 ]
 
 test('table1: the seven alerts of the sample day, as in the table of docs/PLAN.md', () => {
@@ -27,21 +27,21 @@ test('table1: the seven alerts of the sample day, as in the table of docs/PLAN.m
   const table = open(SAMPLE_DAY)
   expect(table.head).toEqual(HEAD)
   expect(table.rows).toEqual([
-    ['09:15:10 08:15:10', '2330', 'BUY', 'Large print', '1,500', 'Sold', '1,060', '1,050', '-0.9434%', '-1.5081%', 'FALLBACK'],
-    ['09:45:07 08:45:07', '2317', 'BUY', 'Split order', '9,000', 'Sold', '186.5', '185', '-0.8043%', '-1.3698%', 'FALLBACK'],
-    ['10:20:00 09:20:00', '2330', 'SELL', 'Large print', '2,000', 'Not simulated', '', '', '', '', 'FALLBACK'],
-    ['11:05:18 10:05:18', '2317', 'SELL', 'Split order', '9,000', 'Not simulated', '', '', '', '', 'FALLBACK'],
-    ['11:40:00 10:40:00', '2317', 'BUY', 'Large print', '6,000', 'Sold', '189.5', '188.5', '-0.5277%', '-1.0948%', 'FALLBACK'],
-    ['12:30:09 11:30:09', '2330', 'BUY', 'Split order', '1,500', 'Sold', '1,080', '1,075', '-0.4630%', '-1.0304%', 'FALLBACK'],
-    ['13:25:00 12:25:00', '2330', 'BUY', 'Large print', '1,000', 'Sold', '1,085', '1,080', '-0.4608%', '-1.0283%', 'FALLBACK'],
+    ['09:15:10 08:15:10', '2330', 'BUY', 'Large print', '1,500', 'Sold', '1,060', '1,050', '-0.9434%', '-1.5081%', 'FALLBACK', 'Mock'],
+    ['09:45:07 08:45:07', '2317', 'BUY', 'Split order', '9,000', 'Sold', '186.5', '185', '-0.8043%', '-1.3698%', 'FALLBACK', 'Mock'],
+    ['10:20:00 09:20:00', '2330', 'SELL', 'Large print', '2,000', 'Not simulated', '', '', '', '', 'FALLBACK', 'Mock'],
+    ['11:05:18 10:05:18', '2317', 'SELL', 'Split order', '9,000', 'Not simulated', '', '', '', '', 'FALLBACK', 'Mock'],
+    ['11:40:00 10:40:00', '2317', 'BUY', 'Large print', '6,000', 'Sold', '189.5', '188.5', '-0.5277%', '-1.0948%', 'FALLBACK', 'Mock'],
+    ['12:30:09 11:30:09', '2330', 'BUY', 'Split order', '1,500', 'Sold', '1,080', '1,075', '-0.4630%', '-1.0304%', 'FALLBACK', 'Mock'],
+    ['13:25:00 12:25:00', '2330', 'BUY', 'Large print', '1,000', 'Sold', '1,085', '1,080', '-0.4608%', '-1.0283%', 'FALLBACK', 'Mock'],
   ])
 })
 
 test('table2: a trade without a result shows nothing instead of zero', () => {
   const [raised, holding] = open([RAISED, HOLDING]).rows
-  // Trade, entry, exit, gross, net, report
-  expect(raised!.slice(5)).toEqual(['Waiting to buy', '', '', '', '', 'Waiting for trade'])
-  expect(holding!.slice(5)).toEqual(['Holding', '1,060', '', '', '', 'Waiting for trade'])
+  // Trade, entry, exit, gross, net, report, Telegram
+  expect(raised!.slice(5)).toEqual(['Waiting to buy', '', '', '', '', 'Waiting for trade', 'Mock'])
+  expect(holding!.slice(5)).toEqual(['Holding', '1,060', '', '', '', 'Waiting for trade', 'Mock'])
 })
 
 test('table3: an alert that is no BUY says that it is not simulated', () => {
@@ -93,20 +93,20 @@ test('table6: the report column says how far the report is', () => {
   const alerts = states.map(([report_status, verification_status]) =>
     alertWith({ report_status, verification_status }),
   )
-  expect(open(alerts).rows.map((row) => row.at(-1))).toEqual(states.map((state) => state[2]))
-  expect(open(alerts, 'vi').rows.map((row) => row.at(-1))).toEqual(states.map((state) => state[3]))
+  expect(open(alerts).rows.map((row) => row.at(-2))).toEqual(states.map((state) => state[2]))
+  expect(open(alerts, 'vi').rows.map((row) => row.at(-2))).toEqual(states.map((state) => state[3]))
 })
 
 test('table7: in Vietnamese the words change, the codes and numbers do not', () => {
   const table = open([...SAMPLE_DAY.slice(1, 3), RAISED, HOLDING], 'vi')
   expect(table.head).toEqual([
-    'TST ICT', 'Mã', 'Chiều', 'Tín hiệu', 'Khối lượng', 'Lệnh', 'Giá vào', 'Giá ra', 'Gross', 'Net', 'Báo cáo',
+    'TST ICT', 'Mã', 'Chiều', 'Tín hiệu', 'Khối lượng', 'Lệnh', 'Giá vào', 'Giá ra', 'Gross', 'Net', 'Báo cáo', 'Telegram',
   ])
   expect(table.rows).toEqual([
-    ['09:45:07 08:45:07', '2317', 'BUY', 'Chia nhỏ', '9,000', 'Đã bán', '186.5', '185', '-0.8043%', '-1.3698%', 'FALLBACK'],
-    ['10:20:00 09:20:00', '2330', 'SELL', 'Lệnh lớn', '2,000', 'Không mô phỏng', '', '', '', '', 'FALLBACK'],
-    ['09:15:10 08:15:10', '2330', 'BUY', 'Lệnh lớn', '1,500', 'Chờ mua', '', '', '', '', 'Chờ lệnh xong'],
-    ['09:15:10 08:15:10', '2330', 'BUY', 'Lệnh lớn', '1,500', 'Đang giữ', '1,060', '', '', '', 'Chờ lệnh xong'],
+    ['09:45:07 08:45:07', '2317', 'BUY', 'Chia nhỏ', '9,000', 'Đã bán', '186.5', '185', '-0.8043%', '-1.3698%', 'FALLBACK', 'Giả lập'],
+    ['10:20:00 09:20:00', '2330', 'SELL', 'Lệnh lớn', '2,000', 'Không mô phỏng', '', '', '', '', 'FALLBACK', 'Giả lập'],
+    ['09:15:10 08:15:10', '2330', 'BUY', 'Lệnh lớn', '1,500', 'Chờ mua', '', '', '', '', 'Chờ lệnh xong', 'Giả lập'],
+    ['09:15:10 08:15:10', '2330', 'BUY', 'Lệnh lớn', '1,500', 'Đang giữ', '1,060', '', '', '', 'Chờ lệnh xong', 'Giả lập'],
   ])
 })
 
@@ -121,4 +121,23 @@ test('table9: text of the server is shown as text, never run as HTML', () => {
   const { rows, page } = open([alertWith({ symbol: '<img src=x onerror=alert(1)>' })])
   expect(rows[0]![1]).toBe('<img src=x onerror=alert(1)>')
   expect(page.querySelector('img')).toBeNull()
+})
+
+test('table10: the last column says how far the Telegram message is', () => {
+  const states = [
+    ['PENDING', null, 'Waiting', 'Đang chờ'],
+    ['SENT', null, 'Sent', 'Đã gửi'],
+    ['MOCK', null, 'Mock', 'Giả lập'],
+    ['FAILED', 'WRONG_TOKEN', 'Failed', 'Gửi hỏng'],
+  ] as const
+  const alerts = states.map(([delivery_status, delivery_error]) =>
+    alertWith({ delivery_status, delivery_error }),
+  )
+  const { rows, page } = open(alerts)
+  expect(rows.map((row) => row.at(-1))).toEqual(states.map((state) => state[2]))
+  expect(open(alerts, 'vi').rows.map((row) => row.at(-1))).toEqual(states.map((state) => state[3]))
+  // The reason is a sentence and too long for a column. It appears under the mouse, and in
+  // the panel next to the table (telegram1).
+  const cell = [...page.querySelectorAll('td:last-child')].at(-1)!
+  expect(cell.getAttribute('title')).toContain('Check TELEGRAM_BOT_TOKEN')
 })

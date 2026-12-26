@@ -3,7 +3,7 @@ import { SIDES } from './AlertTable.tsx'
 import { formatClock, formatDate } from './format.ts'
 import { loadReport } from './loadReport.ts'
 import type { Alert, CitedNews, Report } from './messages.ts'
-import { type Language, TEXTS, type Texts } from './texts.ts'
+import { type Language, TEXTS, type Texts, explainDelivery, explainReason } from './texts.ts'
 
 interface Props {
   alert: Alert | null // the one that is open
@@ -34,6 +34,11 @@ export function ReportPanel({ alert, live, language }: Props) {
             {t.rules[alert.rule_type]}
             <br />
             <Times time={alert.timestamp_tst} />
+          </p>
+          <p className="hint delivery">
+            Telegram:{' '}
+            <strong data-delivery={alert.delivery_status}>{t.delivery[alert.delivery_status]}.</strong>{' '}
+            {explainDelivery(alert, t)}
           </p>
           <div aria-live="polite">
             {alert.report_status === 'DONE' ? (
@@ -160,8 +165,7 @@ function Times({ time }: { time: string }) {
 
 function explain({ verification_status: verdict, fallback_reason: reason }: Report, t: Texts): string {
   if (verdict === 'VERIFIED') return t.verified
-  const known = Object.entries(t.fallbackReasons).find(([code]) => code === reason)
-  return `${t.fallback} ${known ? known[1] : t.unknownReason}`
+  return `${t.fallback} ${explainReason(t.fallbackReasons, reason, t)}`
 }
 
 function isBelowTheTable(panel: HTMLElement): boolean {

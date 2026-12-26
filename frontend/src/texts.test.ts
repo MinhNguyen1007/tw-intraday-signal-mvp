@@ -60,6 +60,17 @@ test('text5: no problem shows a code or the words of a program', () => {
   }
 })
 
+test('text7: a failed message is explained without codes, and says what to do', () => {
+  for (const { deliveryErrors } of Object.values(TEXTS)) {
+    for (const reason of Object.values(deliveryErrors)) {
+      expect(reason).not.toMatch(/\d{3}|HTTP|token is|[{}[\]]/)
+    }
+    // The two mistakes that everybody makes at first.
+    expect(deliveryErrors.WRONG_TOKEN).toContain('TELEGRAM_BOT_TOKEN')
+    expect(deliveryErrors.CHAT_REFUSED).toMatch(/Start.*TELEGRAM_CHAT_ID/)
+  }
+})
+
 // Every reason app/replay.py can give for a failed replay. The server only speaks English.
 describe('text6: why a replay failed', () => {
   test.each([

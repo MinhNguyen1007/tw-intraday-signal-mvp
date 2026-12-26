@@ -28,6 +28,7 @@ const REPORTS = [
   'NO_REPORT',
 ] as const
 const VERDICTS = ['VERIFIED', 'FALLBACK'] as const
+const DELIVERIES = ['PENDING', 'SENT', 'MOCK', 'FAILED'] as const
 
 export type Verdict = (typeof VERDICTS)[number]
 
@@ -48,6 +49,8 @@ export interface Alert {
   }
   report_status: (typeof REPORTS)[number]
   verification_status: Verdict | null // null unless the report is DONE
+  delivery_status: (typeof DELIVERIES)[number] // of the message to Telegram
+  delivery_error: string | null // null unless the message has FAILED
 }
 
 export interface CitedNews {
@@ -160,7 +163,11 @@ function isAlert(data: unknown): data is Alert {
     isOneOf(REPORTS, data.report_status) &&
     (data.report_status === 'DONE'
       ? isOneOf(VERDICTS, data.verification_status)
-      : data.verification_status === null)
+      : data.verification_status === null) &&
+    isOneOf(DELIVERIES, data.delivery_status) &&
+    (data.delivery_status === 'FAILED'
+      ? typeof data.delivery_error === 'string'
+      : data.delivery_error === null)
   )
 }
 

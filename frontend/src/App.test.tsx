@@ -369,21 +369,32 @@ test('live1: an alert appears at once and changes in its own row', async () => {
   await open(RUNNING, [alertNamed('OLDER')])
   expect(rows()).toHaveLength(1)
 
-  // Trade, entry, exit, gross, net, report
+  // Trade, entry, exit, gross, net, report, Telegram
   await sendAlert(RAISED)
-  expect(cells(1).slice(5)).toEqual(['Waiting to buy', '', '', '', '', 'Waiting for trade'])
+  expect(cells(1).slice(5)).toEqual(['Waiting to buy', '', '', '', '', 'Waiting for trade', 'Mock'])
   await sendAlert(HOLDING)
-  expect(cells(1).slice(5)).toEqual(['Holding', '1,060', '', '', '', 'Waiting for trade'])
+  expect(cells(1).slice(5)).toEqual(['Holding', '1,060', '', '', '', 'Waiting for trade', 'Mock'])
   await sendAlert(SOLD)
   const sold = ['Sold', '1,060', '1,050', '-0.9434%', '-1.5081%']
-  expect(cells(1).slice(5)).toEqual([...sold, 'In the queue'])
+  expect(cells(1).slice(5)).toEqual([...sold, 'In the queue', 'Mock'])
   await sendAlert(WRITING)
-  expect(cells(1).slice(5)).toEqual([...sold, 'Being written'])
+  expect(cells(1).slice(5)).toEqual([...sold, 'Being written', 'Mock'])
   await sendAlert(FIRST)
-  expect(cells(1).slice(5)).toEqual([...sold, 'FALLBACK'])
+  expect(cells(1).slice(5)).toEqual([...sold, 'FALLBACK', 'Mock'])
 
   expect(rows()).toHaveLength(2)
   expect(lists).toBe(1) // nothing was loaded again
+})
+
+test('live2: the message to Telegram has its own way, in the same row', async () => {
+  await open(RUNNING)
+  await sendAlert({ ...RAISED, delivery_status: 'PENDING' })
+  expect(cells(0).slice(-2)).toEqual(['Waiting for trade', 'Waiting'])
+  await sendAlert({ ...RAISED, delivery_status: 'SENT' })
+  expect(cells(0).slice(-2)).toEqual(['Waiting for trade', 'Sent'])
+  await sendAlert({ ...FIRST, delivery_status: 'SENT' })
+  expect(cells(0).slice(-2)).toEqual(['FALLBACK', 'Sent'])
+  expect(rows()).toHaveLength(1)
 })
 
 test('empty1: without alerts the page says what to do', async () => {
@@ -561,6 +572,40 @@ test.each([
   expect(find('.verdict').textContent).toBe(
     `FALLBACKBáo cáo này điền theo mẫu có sẵn, không phải do AI viết. ${vietnamese}`,
   )
+})
+
+// Every status of app/bot.py, and every reason why a message failed.
+test.each([
+  ['PENDING', null, 'Waiting. The message is waiting', 'Đang chờ. Tin đang chờ'],
+  ['SENT', null, 'Sent. Telegram has accepted', 'Đã gửi. Telegram đã nhận'],
+  ['MOCK', null, 'Mock. Nothing was sent.', 'Giả lập. Không gửi gì cả.'],
+  ['FAILED', 'WRONG_TOKEN', 'Failed. Telegram does not know this bot.', 'Gửi hỏng. Telegram không nhận ra bot này.'],
+  ['FAILED', 'CHAT_REFUSED', 'Failed. The bot may not write to this chat.', 'Gửi hỏng. Bot không được phép'],
+  ['FAILED', 'REJECTED', 'Failed. Telegram refused the message.', 'Gửi hỏng. Telegram từ chối tin này.'],
+  ['FAILED', 'RATE_LIMITED', 'Failed. Telegram had too many messages', 'Gửi hỏng. Telegram báo đang nhận quá nhiều tin'],
+  ['FAILED', 'UNREACHABLE', 'Failed. Telegram could not be reached', 'Gửi hỏng. Không kết nối được tới Telegram'],
+  ['FAILED', 'UNCLEAR', 'Failed. It is not clear whether', 'Gửi hỏng. Không rõ tin đã tới hay chưa.'],
+  ['FAILED', 'SERVER_STOPPED', 'Failed. The server stopped before', 'Gửi hỏng. Server đã tắt trước khi'],
+  ['FAILED', 'NEVER_SENT', 'Failed. This alert is from an older version', 'Gửi hỏng. Alert này có từ phiên bản cũ'],
+  ['FAILED', 'LOG_NOT_WRITTEN', 'Failed. The message could not be written', 'Gửi hỏng. Không ghi được tin'],
+  // A reason that a later server may add, and one that every object has.
+  ['FAILED', 'BAD_WEATHER', 'Failed. The reason is not known to this page.', 'Gửi hỏng. Trang này chưa biết lý do.'],
+  ['FAILED', 'toString', 'Failed. The reason is not known to this page.', 'Gửi hỏng. Trang này chưa biết lý do.'],
+])('telegram1: %s %s is explained when the row is open', async (...row) => {
+  const [delivery_status, delivery_error, english, vietnamese] = row
+  await open(FINISHED, [alertWith({ delivery_status, delivery_error })])
+  await clickRow(0)
+  expect(find('.delivery').textContent).toContain(`Telegram: ${english}`)
+  await choose('VI')
+  expect(find('.delivery').textContent).toContain(`Telegram: ${vietnamese}`)
+})
+
+test('telegram2: the explanation follows the message, without a click', async () => {
+  await open(RUNNING, [{ ...RAISED, delivery_status: 'PENDING' }])
+  await clickRow(0)
+  await sendAlert({ ...RAISED, delivery_status: 'FAILED', delivery_error: 'UNCLEAR' })
+  expect(find('.delivery').textContent).toContain('It is not clear whether')
+  expect(openRows()).toEqual([0])
 })
 
 test('english1: the Vietnamese page says that reports are in English', async () => {

@@ -473,6 +473,14 @@ fieldset:disabled input {
   color: #7a4c05;
 }
 
+[data-delivery='SENT'] {
+  color: #0d6a2e;
+}
+[data-delivery='FAILED'] {
+  color: var(--bad);
+  font-weight: 600;
+}
+
 /* --- The table --- */
 
 .alerts {
@@ -559,6 +567,10 @@ fieldset:disabled input {
 .subject {
   margin-top: 8px;
   font-variant-numeric: tabular-nums;
+}
+
+.delivery {
+  margin-top: 6px;
 }
 
 .report .empty button {
@@ -674,7 +686,7 @@ code {
     border-left: 0;
   }
 
-  /* No room for eleven columns: every alert becomes a block of four lines. */
+  /* No room for twelve columns: every alert becomes a block of four lines. */
   .alerts,
   .alerts tbody {
     display: block;

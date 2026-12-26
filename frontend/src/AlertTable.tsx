@@ -1,6 +1,6 @@
 import { formatClock, formatCount, formatPercent, formatPrice } from './format.ts'
 import type { Alert } from './messages.ts'
-import type { Texts } from './texts.ts'
+import { type Texts, explainDelivery } from './texts.ts'
 
 /** The same in every language. */
 export const SIDES: Record<Alert['side'], string> = {
@@ -45,6 +45,7 @@ export function AlertTable({ alerts, selected, onSelect, t }: Props) {
             Net
           </th>
           <th scope="col">{t.report}</th>
+          <th scope="col">Telegram</th>
         </tr>
       </thead>
       <tbody>
@@ -105,6 +106,9 @@ function Row({ alert, open, onOpen, t }: { alert: Alert; open: boolean; onOpen: 
         >
           {report}
         </button>
+      </td>
+      <td data-label="Telegram" data-delivery={alert.delivery_status} title={explainDelivery(alert, t)}>
+        {t.delivery[alert.delivery_status]}
       </td>
     </tr>
   )
