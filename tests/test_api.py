@@ -27,6 +27,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api import Settings, app, get_settings
+from app.bot import MockBot
 from app.engine import read_rows
 from app.replay import Clock
 from app.store import Store
@@ -174,6 +175,11 @@ def db_file(tmp_path):
 
 
 @pytest.fixture
+def log_file(tmp_path):
+    return tmp_path / "logs" / "bot_alerts.jsonl"
+
+
+@pytest.fixture
 def config_file(tmp_path):
     path = tmp_path / "config.json"
     path.write_text(json.dumps(CONFIG), encoding="utf-8")
@@ -181,13 +187,14 @@ def config_file(tmp_path):
 
 
 @pytest.fixture
-def running(data_dir, db_file, config_file):
+def running(data_dir, db_file, config_file, log_file):
     """Start a server: `with running() as server`. Leaving the block shuts it down."""
 
     @contextlib.contextmanager
-    def _running(clock=None, db_file=db_file, llm=None):
+    def _running(clock=None, db_file=db_file, llm=None, bot=None):
         clock = clock or FakeClock()
-        settings = Settings(db_file, data_dir, config_file, clock, llm)
+        bot = bot or MockBot(log_file)
+        settings = Settings(db_file, data_dir, config_file, clock, llm, bot=bot)
         app.dependency_overrides[get_settings] = lambda: settings
         try:
             with TestClient(app) as client:
@@ -455,6 +462,7 @@ def test_run2_every_speed_gives_the_result_of_the_engine_alone(server, run_engin
     server.finish()
 
     written = {"report_status": "DONE", "verification_status": "FALLBACK"}
+    written |= {"delivery_status": "MOCK", "delivery_error": None}
     engine_alone = run_engine(read_rows(DATA / "ticks.csv"))
     assert server.alerts() == [alert | written for alert in engine_alone]
 

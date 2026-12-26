@@ -32,13 +32,14 @@ from websockets.sync.client import connect
 import app.api
 import app.replay
 from app.api import Settings, app as fastapi_app, get_settings
+from app.bot import MockBot
 from app.llm import InvalidSettings
 from app.report import LLM, Unavailable
 from app.store import Store
 
 # The second line imports fixtures. pytest finds them by their names in this file.
 from test_api import DATA, FIRST_ALERT, HEADER, ROW, SEVEN_ALERTS, FakeClock, Server, until
-from test_api import config_file, data_dir, db_file, running, server  # noqa: F401
+from test_api import config_file, data_dir, db_file, log_file, running, server  # noqa: F401
 
 SECOND_ALERT = SEVEN_ALERTS[1]  # raised at 09:45:07, sold at 10:00:10
 FIRST_SELL = SEVEN_ALERTS[2]  # raised at 10:20:00, never traded
@@ -1189,9 +1190,9 @@ class RealServer(Server):
 
 
 @pytest.fixture
-def real_server(data_dir, db_file, config_file):
+def real_server(data_dir, db_file, config_file, log_file):
     clock = FakeClock()
-    settings = Settings(db_file, data_dir, config_file, clock)
+    settings = Settings(db_file, data_dir, config_file, clock, bot=MockBot(log_file))
     fastapi_app.dependency_overrides[get_settings] = lambda: settings
     server = RealServer(clock)
     yield server

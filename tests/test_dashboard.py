@@ -11,10 +11,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api import Settings, create_app, get_settings
+from app.bot import MockBot
 
 # The second line imports fixtures. pytest finds them by their names in this file.
 from test_api import FakeClock, Server
-from test_api import config_file, data_dir, db_file  # noqa: F401
+from test_api import config_file, data_dir, db_file, log_file  # noqa: F401
 
 PAGE = '<!doctype html><script type="module" src="/assets/index-abc.js"></script>'
 SCRIPT = "console.log('dashboard')"
@@ -34,11 +35,11 @@ def build(dist, page=PAGE):
 
 
 @pytest.fixture
-def client(dist, data_dir, db_file, config_file):
+def client(dist, data_dir, db_file, config_file, log_file):
     app = create_app(dist)
     clock = FakeClock()
     app.dependency_overrides[get_settings] = lambda: Settings(
-        db_file, data_dir, config_file, clock
+        db_file, data_dir, config_file, clock, bot=MockBot(log_file)
     )
     with TestClient(app) as client:
         client.server = Server(client, clock)

@@ -682,6 +682,8 @@ def test_env6_the_example_file_is_complete_and_empty():
         "GEMINI_MODEL": "",
         "OLLAMA_BASE_URL": "",
         "OLLAMA_MODEL": "",
+        "TELEGRAM_BOT_TOKEN": "",
+        "TELEGRAM_CHAT_ID": "",
     }
     assert example.read_text(encoding="utf-8").isascii()  # English comments
     assert connect_llm(dotenv_values(example)) is None

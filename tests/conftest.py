@@ -6,10 +6,34 @@ real config.json must not break them.
 
 from decimal import Decimal
 
+import httpx
 import pytest
 
 from app.engine import Engine
 from app.models import Config
+
+
+@pytest.fixture(autouse=True)
+def stopped_messages(monkeypatch):
+    """No test can send a real Telegram message, whatever this computer has in its settings.
+
+    Every request of httpx passes this one method, also on its way to a proxy. A test that
+    wanted to reach Telegram fails.
+    """
+    for name in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"):
+        monkeypatch.delenv(name, raising=False)
+    stopped = []
+    real = httpx.AsyncHTTPTransport.handle_async_request
+
+    async def anywhere_but_telegram(self, request):
+        if request.url.host.endswith("telegram.org"):
+            stopped.append(str(request.url))
+            raise httpx.ConnectError("a test tried to send a real message")
+        return await real(self, request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", anywhere_but_telegram)
+    yield stopped
+    assert not stopped, "a test tried to send a real message"
 
 
 @pytest.fixture

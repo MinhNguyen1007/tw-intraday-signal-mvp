@@ -1,9 +1,11 @@
-"""SQLite storage: the latest replay with its alerts and their reports."""
+"""SQLite storage: the latest replay with its alerts, their reports and their messages."""
 
 import json
 import sqlite3
 from collections.abc import Iterable
 from pathlib import Path
+
+from app.bot import PENDING, Delivery
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS replay (
@@ -19,6 +21,11 @@ CREATE TABLE IF NOT EXISTS alerts (
 CREATE TABLE IF NOT EXISTS reports (        -- only finished ones
     alert_id TEXT PRIMARY KEY,
     report TEXT NOT NULL                    -- JSON, as returned by write_report
+);
+CREATE TABLE IF NOT EXISTS deliveries (     -- the Telegram message of every alert
+    alert_id TEXT PRIMARY KEY,
+    status TEXT NOT NULL,
+    error TEXT                              -- only if it failed
 );
 """
 
@@ -40,16 +47,24 @@ class Store:
     def save(self, seq: int, state: dict, alerts: Iterable[dict] = (), clear: bool = False) -> None:
         """Write everything or nothing. An alert that is already stored is updated.
 
+        A new one is stored together with a message that waits. So after a power cut it is
+        certain which messages may have been sent.
+
         With clear=True everything about the previous replay is removed first.
         """
         with self._db:
             if clear:
                 self._db.execute("DELETE FROM alerts")
                 self._db.execute("DELETE FROM reports")
+                self._db.execute("DELETE FROM deliveries")
             self._db.executemany(
                 "INSERT INTO alerts (alert_id, payload) VALUES (?, ?)"
                 " ON CONFLICT (alert_id) DO UPDATE SET payload = excluded.payload",
                 [(alert["alert_id"], json.dumps(alert)) for alert in alerts],
+            )
+            self._db.executemany(
+                "INSERT OR IGNORE INTO deliveries (alert_id, status) VALUES (?, ?)",
+                [(alert["alert_id"], PENDING) for alert in alerts],
             )
             self._db.execute(
                 "INSERT OR REPLACE INTO replay (id, seq, state) VALUES (1, ?, ?)",
@@ -65,6 +80,15 @@ class Store:
             )
             self._db.execute("UPDATE replay SET seq = ?", (seq,))
 
+    def save_delivery(self, seq: int, alert_id: str, delivery: Delivery) -> None:
+        """Replace the status of a message. There must be a replay."""
+        with self._db:
+            self._db.execute(
+                "INSERT OR REPLACE INTO deliveries (alert_id, status, error) VALUES (?, ?, ?)",
+                (alert_id, delivery.status, delivery.error),
+            )
+            self._db.execute("UPDATE replay SET seq = max(seq, ?)", (seq,))
+
     def alert(self, alert_id: str) -> dict | None:
         row = self._db.execute(
             "SELECT payload FROM alerts WHERE alert_id = ?", (alert_id,)
@@ -79,3 +103,8 @@ class Store:
         """The finished reports by alert_id."""
         rows = self._db.execute("SELECT alert_id, report FROM reports")
         return {alert_id: json.loads(report) for alert_id, report in rows}
+
+    def deliveries(self) -> dict[str, Delivery]:
+        """The messages by alert_id."""
+        rows = self._db.execute("SELECT alert_id, status, error FROM deliveries")
+        return {alert_id: Delivery(status, error) for alert_id, status, error in rows}

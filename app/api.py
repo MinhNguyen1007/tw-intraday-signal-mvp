@@ -12,7 +12,7 @@ import asyncio
 import mimetypes
 from collections.abc import AsyncIterator
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated
 
@@ -31,9 +31,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.bot import MockBot, TelegramBot, connect_bot
+from app.clock import Clock
 from app.llm import connect_llm, read_env
 from app.models import load_config
-from app.replay import AlreadyRunning, Clock, Replay
+from app.replay import AlreadyRunning, Replay
 from app.report import LLM, Unavailable
 from app.store import Store
 
@@ -48,16 +50,21 @@ class Settings:
     config_file: Path
     clock: Clock
     llm: LLM | Unavailable | None = None
+    # Without a default, so that no test can write into the real log file by accident.
+    bot: TelegramBot | MockBot = field(kw_only=True)
 
 
 def get_settings() -> Settings:
     """A mistyped setting in .env raises InvalidSettings, so the server does not start."""
+    env = read_env(ROOT / ".env")
+    clock = Clock()
     return Settings(
         db_file=ROOT / "var" / "app.db",
         data_dir=ROOT / "data",
         config_file=ROOT / "config.json",
-        clock=Clock(),
-        llm=connect_llm(read_env(ROOT / ".env")),
+        clock=clock,
+        llm=connect_llm(env),
+        bot=connect_bot(env, ROOT / "logs" / "bot_alerts.jsonl", clock),
     )
 
 
@@ -67,7 +74,9 @@ async def get_replay(
     """Created once when the server starts, and shared by all requests."""
     config = load_config(settings.config_file)
     with closing(Store(settings.db_file)) as store:
-        replay = Replay(store, config, settings.data_dir, settings.clock, settings.llm)
+        replay = Replay(
+            store, config, settings.data_dir, settings.clock, settings.bot, settings.llm
+        )
         replay.write_missing_reports()
         yield replay
         await replay.stop()

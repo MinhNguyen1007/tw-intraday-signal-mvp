@@ -1,8 +1,9 @@
 """Plays the ticks of one day at a chosen speed and keeps the result up to date.
 
-Two tasks run next to each other: the player goes through the ticks, and the writer writes
-one report after the other. The player only puts finished alerts into a queue and never
-waits for the writer, so a slow LLM cannot hold it up.
+Three tasks run next to each other: the player goes through the ticks, the writer writes one
+report after the other, and the sender sends one Telegram message after the other. The player
+only puts alerts into their queues and never waits for them, so neither a slow LLM nor a slow
+Telegram can hold it up.
 """
 
 import asyncio
@@ -10,7 +11,6 @@ import csv
 import json
 import logging
 import sqlite3
-import time
 import traceback
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -18,6 +18,17 @@ from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
 
+from app.bot import (
+    NEVER_SENT,
+    PENDING,
+    SERVER_STOPPED,
+    UNCLEAR,
+    Delivery,
+    MockBot,
+    TelegramBot,
+    build_message,
+)
+from app.clock import Clock
 from app.engine import (
     OPEN,
     PENDING_ENTRY,
@@ -43,6 +54,7 @@ FAILED = "FAILED"  # the field `error` says why
 INTERRUPTED = "INTERRUPTED"  # the server was stopped in the middle
 
 # Status of the report of one alert. FAILED exists here too: an unexpected error, see the log.
+# The status of its Telegram message is defined in app/bot.py.
 WAITING_TRADE = "WAITING_TRADE"  # the simulated trade has no result yet
 WAITING_REPORT = "WAITING_REPORT"  # everything is known, the report is in the queue
 GENERATING = "GENERATING"  # being written right now
@@ -123,16 +135,6 @@ def session_day(rows: list[tuple[int, dict]]) -> date:
     raise BadDataFile("ticks.csv has no row inside the session")
 
 
-class Clock:
-    """Real time. The tests use a clock that they move themselves."""
-
-    def now(self) -> float:
-        return time.monotonic()
-
-    async def sleep(self, seconds: float) -> None:
-        await asyncio.sleep(seconds)
-
-
 @dataclass(frozen=True)
 class ReplayState:
     status: str = IDLE
@@ -163,6 +165,7 @@ class Replay:
         config: Config,
         data_dir: Path,
         clock: Clock,
+        bot: TelegramBot | MockBot,
         llm: LLM | Unavailable | None = None,
     ):
         self.feed = Feed()
@@ -170,13 +173,18 @@ class Replay:
         self._config = config
         self._data_dir = data_dir
         self._clock = clock
+        self._bot = bot
         self._llm = llm
-        self._player = None  # the two tasks
+        self._player = None  # the three tasks
         self._writer = None
+        self._sender = None
         # Alerts that need a report. Every replay has its own queue, which also tells the
         # writer whether it still works for the current replay.
         self._queue = None
         self._report_status = {}  # alert_id -> GENERATING or FAILED, the rest is derived
+        # The messages for Telegram, with a queue for every replay for the same reason.
+        self._outbox = None
+        self._deliveries = store.deliveries()  # alert_id -> Delivery
         self._progress_sent_at = clock.now()
         self._progress_waits = False  # there are ticks that no message has told about
 
@@ -186,6 +194,7 @@ class Replay:
         if self._state.status == RUNNING:
             # The server was killed during this replay. It can be started again.
             self._update(status=INTERRUPTED)
+        self._give_up_old_messages()
 
     def snapshot(self) -> dict:
         reports = self._store.reports()
@@ -231,11 +240,15 @@ class Replay:
         if self._state.status == RUNNING:
             raise AlreadyRunning
         self._update(clear=True, **asdict(ReplayState(status=RUNNING, speed=speed)))
-        if self._writer:
-            self._writer.cancel()
+        for task in (self._writer, self._sender):
+            if task:
+                task.cancel()
         self._queue = None
         self._report_status.clear()
-        # Kept in an attribute: asyncio may drop a task that nobody holds on to.
+        self._deliveries.clear()
+        self._outbox = asyncio.Queue()
+        # Kept in attributes: asyncio may drop a task that nobody holds on to.
+        self._sender = asyncio.create_task(self._send_messages(self._outbox))
         self._player = asyncio.create_task(self._run())
 
     def write_missing_reports(self) -> None:
@@ -261,8 +274,9 @@ class Replay:
 
     async def stop(self) -> None:
         """Called when the server shuts down. Unwritten reports are left for the next start."""
-        self._queue = None  # so the writer ends even if an LLM library ignores the cancel
-        tasks = [task for task in (self._player, self._writer) if task]
+        # So the writer and the sender end even if a library ignores the cancel.
+        self._queue = self._outbox = None
+        tasks = [task for task in (self._player, self._writer, self._sender) if task]
         for task in tasks:
             task.cancel()
         if tasks:
@@ -346,7 +360,7 @@ class Replay:
                     self._store.save_report(self._seq + 1, report)
             except Exception as error:
                 report = None
-                _log_failed_report(alert_id, error)
+                _log_unexpected(alert_id, "no report", error)
             if queue is not self._queue:
                 # Too late. A new replay may already have an alert with the same alert_id, but
                 # this report is not about that one.
@@ -355,11 +369,62 @@ class Replay:
                 self._report_status[alert_id] = FAILED
             self._publish(ALERT, self._row(alert, report))
 
+    def _give_up_old_messages(self) -> None:
+        """Called when the server starts. An alert is news only at the moment it is raised, and
+        a message that was on its way may have arrived. So nothing is sent now."""
+        for alert in self._store.alerts():
+            alert_id = alert["alert_id"]
+            if alert_id not in self._deliveries:  # the database is from before the bot
+                self._finish_delivery(alert_id, Delivery(FAILED, NEVER_SENT))
+            elif self._deliveries[alert_id].status == PENDING:
+                self._finish_delivery(alert_id, Delivery(FAILED, SERVER_STOPPED))
+            else:
+                continue
+            self._seq += 1
+
+    def _announce(self, alert: dict) -> None:
+        """A new alert. Writing a line takes no time, but Telegram gets its message later."""
+        alert_id, message = alert["alert_id"], build_message(alert)
+        if isinstance(self._bot, MockBot):
+            self._finish_delivery(alert_id, self._bot.write(alert_id, message))
+        else:
+            self._deliveries[alert_id] = Delivery(PENDING)
+            self._outbox.put_nowait((alert_id, message))
+
+    async def _send_messages(self, outbox: asyncio.Queue) -> None:
+        """One after the other, so they arrive in order and a pause holds for all of them."""
+        while True:
+            alert_id, message = await outbox.get()
+            try:
+                delivery = await self._bot.send(message)
+            except Exception as error:
+                _log_unexpected(alert_id, "no message", error)
+                delivery = Delivery(FAILED, UNCLEAR)
+            if outbox is not self._outbox:
+                return  # too late, see _write_reports
+            self._finish_delivery(alert_id, delivery)
+            # The alert has changed since it was raised, so look at what it is now.
+            report = self._store.reports().get(alert_id)
+            self._publish(ALERT, self._row(self._store.alert(alert_id), report))
+
+    def _finish_delivery(self, alert_id: str, delivery: Delivery) -> None:
+        self._deliveries[alert_id] = delivery
+        if delivery.error:
+            logger.warning("%s: message failed (%s)", alert_id, delivery.error)
+        try:
+            self._store.save_delivery(self._seq + 1, alert_id, delivery)
+        except sqlite3.Error:
+            # Remember it at least until the server stops. It must not end the replay.
+            logger.exception("%s: the status of the message could not be saved", alert_id)
+
     def _row(self, alert: dict, report: dict | None = None) -> dict:
-        """One row of the list: the alert of Module 1 and how far its report is."""
+        """One row of the list: the alert of Module 1, its report and its message."""
+        delivery = self._deliveries[alert["alert_id"]]
         return alert | {
             "report_status": self._status_of_report(alert, report),
             "verification_status": report["verification_status"] if report else None,
+            "delivery_status": delivery.status,
+            "delivery_error": delivery.error,
         }
 
     def _status_of_report(self, alert: dict, report: dict | None) -> str:
@@ -378,6 +443,8 @@ class Replay:
         self._state = state
 
         for alert in alerts:
+            if alert["alert_id"] not in self._deliveries:
+                self._announce(alert)
             self._publish(ALERT, self._row(alert))
             if has_result(alert):
                 self._queue.put_nowait(alert)
@@ -398,10 +465,10 @@ class Replay:
         self._progress_waits = False
 
 
-def _log_failed_report(alert_id: str, error: Exception) -> None:
-    # The kind of error and the place in the code. Its text could contain the API key.
+def _log_unexpected(alert_id: str, result: str, error: Exception) -> None:
+    # The kind of error and the place in the code. Its text could contain a key or a token.
     place = "".join(traceback.format_tb(error.__traceback__))
-    logger.error("%s: no report, unexpected %s\n%s", alert_id, type(error).__name__, place)
+    logger.error("%s: %s, unexpected %s\n%s", alert_id, result, type(error).__name__, place)
 
 
 def _progress(engine: Engine, now: datetime) -> dict:
