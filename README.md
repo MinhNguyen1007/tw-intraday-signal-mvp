@@ -10,8 +10,8 @@ What came out of the sample day. All data is simulated, and nothing here is trad
 - **7 alerts:** 5 buy and 2 sell.
 - **All 5 simulated trades lost money:** -1.2063% net on average, of which -0.6398% is the change of
   the price and -0.5664% the costs.
-- **7 of 7 reports are `VERIFIED`** in the run of this picture, where Gemini wrote them. Other runs
-  [had fewer](#another-model).
+- **7 of 7 reports are `VERIFIED`** in the run of this picture, where Gemini wrote them. Some
+  other runs [had fewer](#another-model).
 
 ## Quick start
 
