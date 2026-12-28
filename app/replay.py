@@ -45,6 +45,7 @@ from app.market import NEWS_FIELDS, Market, without_minutes
 from app.models import Config
 from app.report import LLM, Unavailable, filter_news, write_report
 from app.store import Store
+from app.summary import summarize
 
 logger = logging.getLogger(__name__)
 
@@ -213,12 +214,17 @@ class Replay:
             self._update(status=INTERRUPTED)
         self._give_up_old_messages()
 
-    def snapshot(self) -> dict:
+    def snapshot(self, summary: bool = False) -> dict:
         reports = self._store.reports()
         alerts = [
             self._row(alert, reports.get(alert["alert_id"])) for alert in self._store.alerts()
         ]
-        return {"seq": self._seq, "replay": self.state(), "alerts": alerts}
+        answer = {"seq": self._seq, "replay": self.state(), "alerts": alerts}
+        return answer | ({"summary": self._summary()} if summary else {})
+
+    def _summary(self) -> dict:
+        """The alerts and reports so far, in a few numbers."""
+        return summarize(self._store.alerts(), self._store.reports().values())
 
     def market(self, minute_candles: bool = False) -> dict:
         snapshot = self._market.snapshot(self._session_time())
@@ -523,7 +529,9 @@ class Replay:
     def _publish(self, type_: str, data: dict) -> None:
         """Tell all browsers. Every message has its own seq, higher than all before."""
         self._seq += 1
-        self.feed.publish(self._seq, type_, data)
+        # Only these two can change the summary. It comes with them, so the two always fit together.
+        summary = self._summary() if type_ in (RESET, ALERT) else None
+        self.feed.publish(self._seq, type_, data, summary=summary)
 
     def _publish_state(self, type_: str) -> None:
         self._publish(type_, self.state())

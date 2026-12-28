@@ -113,9 +113,12 @@ async def start_replay(replay: ReplayDep, options: StartReplay = StartReplay()) 
 
 
 @router.get("/alerts")
-async def list_alerts(replay: ReplayDep) -> dict:
-    """The alerts raised so far, and how far the replay is."""
-    return replay.snapshot()
+async def list_alerts(replay: ReplayDep, summary: bool = False) -> dict:
+    """The alerts raised so far, and how far the replay is.
+
+    With ?summary=true also the same alerts in a few numbers, see app/summary.py.
+    """
+    return replay.snapshot(summary)
 
 
 @router.get("/alerts/{alert_id}/report")
@@ -138,7 +141,11 @@ async def read_market(replay: ReplayDep, minute_candles: bool = False) -> dict:
 
 @router.websocket("/ws/alerts")
 async def stream_alerts(
-    websocket: WebSocket, replay: ReplayDep, market: bool = False, minute_candles: bool = False
+    websocket: WebSocket,
+    replay: ReplayDep,
+    market: bool = False,
+    minute_candles: bool = False,
+    summary: bool = False,
 ) -> None:
     """Every change as {"seq", "type", "data"}, see the types in app/replay.py.
 
@@ -146,12 +153,15 @@ async def stream_alerts(
     in the same way as the others belong to GET /alerts. With &minute_candles=true as well they
     belong to GET /market?minute_candles=true.
 
+    With ?summary=true every message that can change the summary of GET /alerts?summary=true
+    brings the new one: {"seq", "type", "data", "summary"}.
+
     A browser opens this first and then loads GET /alerts. It ignores each message whose seq
     is not above the seq of that list. After a lost connection it does both again.
     """
     topic = (MARKET_WITH_MINUTES if minute_candles else MARKET_ONLY) if market else None
     # Subscribe before accepting: once the browser sees the connection, it misses nothing.
-    with replay.feed.subscribe(topic) as messages:
+    with replay.feed.subscribe(topic, summary) as messages:
         await websocket.accept()
         sender = asyncio.create_task(_send_messages(websocket, messages))
         try:
