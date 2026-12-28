@@ -101,8 +101,8 @@ test('market1: both lists are loaded, and the page is shown when both are there'
 test('market2: a message replaces the candle that grows and adds the next one', async () => {
   const feed = await openLivePage()
   const before = feed.getSnapshot().market!
-  const grown = candle('09:05', [1050, 1070, 1045, 1070], [2350, 1700, 450])
-  const next = candle('09:10', [1070, 1070, 1070, 1070], [150, 0, 0])
+  const grown = candle('09:15', [1055, 1065, 1045, 1065], [4000, 800, 100])
+  const next = candle('09:20', [1065, 1065, 1065, 1065], [150, 0, 0])
   const now = symbolWith('2330', [grown, next])
   socket().send({
     seq: 12,
@@ -113,7 +113,8 @@ test('market2: a message replaces the candle that grows and adds the next one', 
   const { market } = feed.getSnapshot()
   expect(market!.session_time_tst).toBe('2026-12-23T09:18:40+08:00')
   expect(market!.symbols.map((each) => each.symbol)).toEqual(['2317', '2330'])
-  expect(market!.symbols[1]).toEqual({ ...now, candles: [FIRST_CANDLE, grown, next] })
+  const others = MARKET.symbols[1]!.candles.slice(0, 3)
+  expect(market!.symbols[1]).toEqual({ ...now, candles: [...others, grown, next] })
   // 2317 has not traded, so it is the very same object and its chart has nothing to do.
   expect(market!.symbols[0]).toBe(before.symbols[0])
   expect(market!.news).toEqual(MARKET.news)

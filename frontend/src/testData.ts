@@ -149,7 +149,7 @@ export const candle = (
 
 /** The first two candles of 2330. The first one is worked out by hand in tests/test_market.py. */
 export const FIRST_CANDLE = candle('09:00', [1050, 1060, 1045, 1050], [1650, 1700, 600])
-export const SECOND_CANDLE = candle('09:05', [1050, 1065, 1045, 1055], [2050, 1700, 450])
+export const SECOND_CANDLE = candle('09:05', [1045, 1060, 1045, 1055], [1800, 2300, 250])
 
 export function symbolWith(symbol: string, candles: Candle[], changes: object = {}): MarketSymbol {
   const sum = (name: 'volume' | 'buy_volume' | 'sell_volume' | 'unknown_volume') =>
@@ -178,15 +178,33 @@ export const newsItem = (id: string, time: string, symbol: string, changes: obje
   ...changes,
 })
 
-/** The market shortly after 09:18, as the server sends it: news oldest first. */
+/** The market at 09:18:08, as the server sends it for data/ticks.csv. News: oldest first. */
 export const MARKET: Market = {
   session_time_tst: '2026-12-23T09:18:08+08:00',
   session_open_tst: '2026-12-23T09:00:00+08:00',
   session_close_tst: '2026-12-23T13:30:00+08:00',
   candle_minutes: 5,
   symbols: [
-    symbolWith('2317', [candle('09:00', [185, 185.5, 184.5, 185.5])], { change_pct: 0.27 }),
-    symbolWith('2330', [FIRST_CANDLE, SECOND_CANDLE]),
+    symbolWith(
+      '2317',
+      [
+        candle('09:00', [185, 186, 184.5, 185.5], [10500, 14500, 1000]),
+        candle('09:05', [185, 186, 184.5, 185.5], [13500, 7000, 1000]),
+        candle('09:10', [185, 186, 184.5, 186], [11000, 7500, 3500]),
+        candle('09:15', [184.5, 186, 184.5, 185.5], [2500, 9500, 1500]),
+      ],
+      { change_pct: 0.27 },
+    ),
+    symbolWith(
+      '2330',
+      [
+        FIRST_CANDLE,
+        SECOND_CANDLE,
+        candle('09:10', [1060, 1060, 1045, 1050], [1450, 2250, 350]),
+        candle('09:15', [1055, 1060, 1045, 1060], [3750, 800, 100]),
+      ],
+      { change_pct: 0.95 },
+    ),
   ],
   news: [
     newsItem('N01', '08:45:00', '2330'),

@@ -1,0 +1,453 @@
+// Draws a scene with Lightweight Charts by TradingView. It decides nothing: which candles, marks
+// and texts there are comes from scene.ts. The logo that the library shows is its link to
+// TradingView, which its licence asks for.
+
+import {
+  CandlestickSeries,
+  ColorType,
+  CrosshairMode,
+  HistogramSeries,
+  type IChartApi,
+  type IPrimitivePaneView,
+  type ISeriesApi,
+  type ISeriesPrimitive,
+  LineStyle,
+  type Logical,
+  type PrimitivePaneViewZOrder,
+  type Time,
+  type UTCTimestamp,
+  createChart,
+} from 'lightweight-charts'
+import { formatCount, formatPeriod, formatPrice } from './format.ts'
+import { type AlertMark, type NewsMark, type Scene, axisLabels, slotsOf } from './scene.ts'
+
+export interface Picked {
+  kind: 'alert' | 'news'
+  id: string
+}
+
+export interface ChartHandlers {
+  onHover: (candleTime: string | null) => void // null: the mouse is not on a candle
+  onPick: (mark: Picked) => void
+}
+
+export interface PriceChart {
+  show: (scene: Scene) => void
+  remove: () => void
+}
+
+const FONT = "'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', sans-serif"
+const NEWS_LANE = 17 // pixels between the volume and the time axis
+const REACH = 12 // so many pixels beside a mark still count as a click on it
+const LABEL_WIDTH = 46 // of a time below the chart, with some air
+
+export function createPriceChart(container: HTMLElement, handlers: ChartHandlers): PriceChart {
+  const color = colorsOf(container)
+  const chart = createChart(container, {
+    autoSize: true,
+    // The whole session is always in sight, so there is nothing to scroll to. The wheel and the
+    // finger move the page.
+    handleScroll: false,
+    handleScale: false,
+    layout: {
+      background: { type: ColorType.Solid, color: 'transparent' },
+      textColor: color.soft,
+      fontFamily: FONT,
+      fontSize: 12,
+      panes: { enableResize: false, separatorColor: color.line },
+    },
+    grid: { vertLines: { visible: false }, horzLines: { color: color.grid } },
+    crosshair: {
+      mode: CrosshairMode.Normal,
+      vertLine: { color: color.soft, style: LineStyle.Dotted, labelBackgroundColor: color.soft },
+      horzLine: { color: color.soft, style: LineStyle.Dotted, labelBackgroundColor: color.soft },
+    },
+    rightPriceScale: { borderColor: color.line, scaleMargins: { top: 0.1, bottom: 0.13 } },
+    timeScale: {
+      borderColor: color.line,
+      timeVisible: true,
+      tickMarkFormatter: () => '',
+      shiftVisibleRangeOnNewBar: false,
+    },
+  })
+
+  const price = chart.addSeries(CandlestickSeries, {
+    upColor: color.up,
+    downColor: color.down,
+    borderColor: color.candle,
+    borderUpColor: color.candle,
+    borderDownColor: color.down,
+    wickColor: color.candle,
+    priceLineColor: color.soft,
+    // The axis also asks for places between two prices, with all their digits.
+    priceFormat: { type: 'custom', formatter: (p: number) => formatPrice(Number(p.toFixed(2))), minMove: 0.01 },
+  })
+  // Three columns in one: the whole one is grey, and lower ones stand in front of it. So the
+  // grey part that can be seen is the unknown side, the orange one sell and the blue one buy.
+  const [total, buyAndSell, buy] = [color.unknown, color.sell, color.buy].map((each) =>
+    chart.addSeries(
+      HistogramSeries,
+      {
+        color: each,
+        lastValueVisible: false,
+        priceLineVisible: false,
+        priceFormat: {
+          type: 'custom',
+          formatter: (shares: number) => (shares < 0 ? '' : formatCount(Math.round(shares))),
+          minMove: 1,
+        },
+      },
+      1, // the second pane, below the candles
+    ),
+  ) as [ISeriesApi<'Histogram'>, ISeriesApi<'Histogram'>, ISeriesApi<'Histogram'>]
+  const [pricePane, volumePane] = chart.panes()
+  pricePane!.setStretchFactor(3)
+  volumePane!.setStretchFactor(1)
+
+  let scene: Scene | null = null
+  // The library answers for whole candles only, so what lies between them is measured from two.
+  const xOf = (position: number) => {
+    const [first, second] = [0, 1].map((i) => chart.timeScale().logicalToCoordinate(i as Logical) ?? 0)
+    return first! + position * (second! - first!)
+  }
+  const yOf = (value: number) => price.priceToCoordinate(value) ?? 0
+
+  // --- What the library does not draw: half hours, marks, highlights ---
+
+  const labels = (width: number) => {
+    if (!scene) return []
+    const halfHours = axisLabels(scene.session, 30)
+    return halfHours.length * LABEL_WIDTH <= width ? halfHours : axisLabels(scene.session, 60)
+  }
+
+  const drawGrid: Draw = (canvas, { width, height }) => {
+    canvas.strokeStyle = color.grid
+    for (const { position } of labels(width)) line(canvas, xOf(position), 0, xOf(position), height)
+  }
+
+  const drawHighlights: Draw = (canvas, { height }) => {
+    canvas.setLineDash([4, 3])
+    for (const mark of [...(scene?.news ?? []), ...(scene?.alerts ?? [])]) {
+      if (!mark.open) continue
+      canvas.strokeStyle = 'side' in mark ? color.accent : color.ink
+      line(canvas, xOf(mark.position), 0, xOf(mark.position), height)
+    }
+    canvas.setLineDash([])
+  }
+
+  const drawAxis: Draw = (canvas, { width, height }) => {
+    const middle = height / 2
+    canvas.font = `12px ${FONT}`
+    canvas.textBaseline = 'middle'
+    const place = (position: number, text: string, air: number) => {
+      const size = canvas.measureText(text).width + 2 * air
+      const left = clamp(xOf(position) - size / 2, 0, width - size)
+      return { left, right: left + size, top: middle - 9, bottom: middle + 9 }
+    }
+    const open = [...(scene?.news ?? []), ...(scene?.alerts ?? [])].filter((mark) => mark.open)
+    const boxes = open.map((mark) => place(mark.position, mark.clock, 6))
+    for (const { position, text } of labels(width)) {
+      const spot = place(position, text, 0)
+      if (boxes.some((each) => overlap(each, spot))) continue // half a time would be a wrong one
+      canvas.fillStyle = color.soft
+      canvas.fillText(text, spot.left, middle)
+    }
+    open.forEach((mark, i) => {
+      const { left, right, top } = boxes[i]!
+      canvas.fillStyle = 'side' in mark ? color.accent : color.ink
+      box(canvas, left, top, right - left, 18, 3)
+      canvas.fill()
+      canvas.fillStyle = '#ffffff'
+      canvas.fillText(mark.clock, left + 6, middle)
+    })
+  }
+
+  /** A BUY points up from below its candle, a SELL down from above. */
+  const spotOf = ({ side, position, price }: AlertMark) => ({
+    x: xOf(position),
+    y: yOf(price) + (side === 'BUY' ? 11 : -11),
+  })
+  /** Everything that belongs to these alerts: triangles, entries and exits. */
+  const spotsOf = (marks: AlertMark[]) =>
+    marks.flatMap((mark) => [
+      { id: mark.id, ...spotOf(mark) },
+      ...[mark.entry, mark.exit].flatMap((place) =>
+        place ? [{ id: mark.id, x: xOf(place.position), y: yOf(place.price) }] : [],
+      ),
+    ])
+  const newsSpot = (mark: NewsMark, height: number) => ({
+    x: Math.max(xOf(mark.position), 6),
+    y: height - NEWS_LANE / 2,
+  })
+
+  const drawAlerts: Draw = (canvas, { width, height }) => {
+    // The open one last, so that nothing covers it.
+    const marks = (scene?.alerts ?? []).toSorted((a, b) => Number(a.open) - Number(b.open))
+    const taken = spotsOf(marks).map(({ x, y }) => ({ left: x - 9, right: x + 9, top: y - 9, bottom: y + 9 }))
+    for (const mark of marks) {
+      const strong = mark.open ? color.accent : color.ink
+      if (mark.entry && mark.exit) {
+        const [x1, y1] = [xOf(mark.entry.position), yOf(mark.entry.price)]
+        const [x2, y2] = [xOf(mark.exit.position), yOf(mark.exit.price)]
+        canvas.lineWidth = mark.open ? 6 : 5
+        canvas.strokeStyle = '#ffffff'
+        line(canvas, x1, y1, x2, y2)
+        canvas.lineWidth = mark.open ? 3 : 2
+        canvas.strokeStyle = strong
+        line(canvas, x1, y1, x2, y2)
+        canvas.lineWidth = 1
+      }
+      if (mark.entry) dot(canvas, xOf(mark.entry.position), yOf(mark.entry.price), '#ffffff', strong)
+      if (mark.exit) dot(canvas, xOf(mark.exit.position), yOf(mark.exit.price), strong, strong)
+
+      const { x, y } = spotOf(mark)
+      if (mark.open) {
+        canvas.fillStyle = color.tint
+        canvas.strokeStyle = color.accent
+        circle(canvas, x, y, 11)
+        canvas.fill()
+        canvas.stroke()
+      }
+      triangle(canvas, x, y, mark.side === 'BUY' ? 1 : -1)
+      canvas.fillStyle = { BUY: color.buy, SELL: color.sell, UNKNOWN: color.unknown }[mark.side]
+      canvas.strokeStyle = '#ffffff'
+      canvas.fill()
+      canvas.stroke()
+
+      if (mark.net && mark.exit) {
+        canvas.font = `600 12px ${FONT}`
+        const size = canvas.measureText(mark.net).width + 10
+        const [x, y] = [xOf(mark.exit.position), yOf(mark.exit.price)]
+        // Next to the exit, or as near as it covers no other mark and stays inside.
+        const places = [0, 1, -1, 2, -2, 3, -3, 4, -4].flatMap((step) =>
+          [x + 10, x - 10 - size, x - 28 - size].map((left) => {
+            const top = y - 9 + step * 10
+            return { left, right: left + size, top, bottom: top + 18 }
+          }),
+        )
+        const inside = places.filter((p) => p.left >= 0 && p.right <= width && p.top >= 0 && p.bottom <= height)
+        const spot = inside.find((p) => !taken.some((each) => overlap(each, p))) ?? inside[0] ?? places[0]!
+        taken.push(spot)
+        const { left, top } = spot
+        box(canvas, left, top, size, 18, 4)
+        canvas.fillStyle = '#ffffff'
+        canvas.fill()
+        canvas.strokeStyle = mark.open ? color.accent : color.line
+        canvas.stroke()
+        canvas.fillStyle = color.ink
+        canvas.textBaseline = 'middle'
+        canvas.fillText(mark.net, left + 5, top + 9.5)
+      }
+    }
+  }
+
+  const drawNews: Draw = (canvas, { height }) => {
+    for (const mark of (scene?.news ?? []).toSorted((a, b) => Number(a.open) - Number(b.open))) {
+      const { x, y } = newsSpot(mark, height)
+      const size = mark.open ? 7 : 5
+      canvas.beginPath()
+      canvas.moveTo(x, y - size)
+      canvas.lineTo(x + size, y)
+      canvas.lineTo(x, y + size)
+      canvas.lineTo(x - size, y)
+      canvas.closePath()
+      canvas.fillStyle = color.ink
+      canvas.strokeStyle = '#ffffff'
+      canvas.fill()
+      canvas.stroke()
+    }
+  }
+
+  // --- What the mouse or a finger is on ---
+
+  const pickAlert = (x: number, y: number) => nearest('alert', spotsOf(scene?.alerts ?? []), x, y)
+  const pickNews = (x: number, y: number): Picked | null => {
+    const height = volumePane!.getHeight()
+    return nearest('news', (scene?.news ?? []).map((mark) => ({ id: mark.id, ...newsSpot(mark, height) })), x, y)
+  }
+
+  const onPrice = new Layer({ back: [drawGrid, drawHighlights], front: [drawAlerts], axis: drawAxis, pick: pickAlert })
+  const onVolume = new Layer({ back: [drawGrid, drawHighlights], front: [drawNews], pick: pickNews })
+  price.attachPrimitive(onPrice)
+  buy.attachPrimitive(onVolume)
+
+  chart.subscribeClick(({ point, paneIndex }) => {
+    if (!point) return
+    const picked = paneIndex === 0 ? pickAlert(point.x, point.y) : pickNews(point.x, point.y)
+    if (picked) handlers.onPick(picked)
+  })
+  chart.subscribeCrosshairMove(({ time }) => {
+    const candle = scene?.candles.find((each) => secondsOf(each.time_tst) === time)
+    handlers.onHover(candle?.time_tst ?? null)
+  })
+  const fit = () => {
+    if (!scene) return
+    chart.timeScale().setVisibleLogicalRange({ from: 0, to: slotsOf(scene.session).length - 1 })
+    const height = volumePane!.getHeight()
+    if (height > NEWS_LANE) {
+      buy.priceScale().applyOptions({
+        scaleMargins: { top: 0.08, bottom: NEWS_LANE / height },
+        tickMarkDensity: 1.6, // there is little room, but a zero alone says nothing
+      })
+    }
+  }
+  chart.timeScale().subscribeSizeChange(fit)
+
+  return {
+    show: (next) => {
+      const before = scene
+      scene = next
+      if (before?.candles !== next.candles) {
+        showCandles(next)
+        fit() // the library would follow the last candle to the right edge
+      }
+      onPrice.redraw()
+      onVolume.redraw()
+    },
+    remove: () => chart.remove(),
+  }
+
+  function showCandles({ session, candles }: Scene) {
+    const known = new Map(candles.map((candle) => [secondsOf(candle.time_tst), candle]))
+    // A period without a trade, or one that has not come yet, is only a place on the axis.
+    const slots = slotsOf(session).map((seconds) => {
+      return { time: seconds as UTCTimestamp, candle: known.get(seconds as UTCTimestamp) }
+    })
+    price.setData(
+      slots.map(({ time, candle: c }) => (c ? { time, open: c.open, high: c.high, low: c.low, close: c.close } : { time })),
+    )
+    const columns = (height: (candle: Scene['candles'][number]) => number) =>
+      slots.map(({ time, candle }) => (candle ? { time, value: height(candle) } : { time }))
+    total.setData(columns((c) => c.volume))
+    buyAndSell.setData(columns((c) => c.buy_volume + c.sell_volume))
+    buy.setData(columns((c) => c.buy_volume))
+    chart.applyOptions({ localization: { timeFormatter: periodOf(session.candle_minutes) } })
+  }
+}
+
+type Draw = (canvas: CanvasRenderingContext2D, size: { width: number; height: number }) => void
+
+/** Own drawings on one of the two panes. The library calls them whenever it draws. */
+class Layer implements ISeriesPrimitive<Time> {
+  #views: IPrimitivePaneView[]
+  #axisViews: IPrimitivePaneView[]
+  #pick: (x: number, y: number) => Picked | null
+  #requestUpdate = () => {}
+
+  constructor(parts: { back: Draw[]; front: Draw[]; axis?: Draw; pick: Layer['hit'] }) {
+    this.#views = [viewOf(parts.back, 'bottom'), viewOf(parts.front, 'top')]
+    this.#axisViews = parts.axis ? [viewOf([parts.axis], 'top')] : []
+    this.#pick = parts.pick
+  }
+
+  redraw = () => this.#requestUpdate()
+  hit = (x: number, y: number) => this.#pick(x, y)
+
+  // What the library asks for.
+  attached({ requestUpdate }: { chart: IChartApi; requestUpdate: () => void }) {
+    this.#requestUpdate = requestUpdate
+  }
+  paneViews = () => this.#views
+  timeAxisPaneViews = () => this.#axisViews
+  hitTest(x: number, y: number) {
+    const picked = this.#pick(x, y)
+    return picked && { externalId: picked.id, zOrder: 'top' as const, cursorStyle: 'pointer' }
+  }
+}
+
+function viewOf(draws: Draw[], zOrder: PrimitivePaneViewZOrder): IPrimitivePaneView {
+  return {
+    zOrder: () => zOrder,
+    renderer: () => ({
+      draw: (target) =>
+        target.useMediaCoordinateSpace(({ context, mediaSize }) => {
+          for (const draw of draws) draw(context, mediaSize)
+        }),
+    }),
+  }
+}
+
+function nearest(kind: Picked['kind'], spots: { id: string; x: number; y: number }[], x: number, y: number) {
+  const [best] = spots
+    .map((spot) => ({ id: spot.id, distance: Math.hypot(spot.x - x, spot.y - y) }))
+    .filter(({ distance }) => distance <= REACH)
+    .sort((a, b) => a.distance - b.distance)
+  return best ? { kind, id: best.id } : null
+}
+
+/** The colors are in style.css, together with the legend that explains them. */
+function colorsOf(element: HTMLElement) {
+  const style = getComputedStyle(element)
+  const color = (name: string) => style.getPropertyValue(`--${name}`).trim()
+  return {
+    up: color('up'),
+    down: color('down'),
+    candle: color('candle'),
+    buy: color('buy'),
+    sell: color('sell'),
+    unknown: color('unknown'),
+    ink: color('ink'),
+    soft: color('soft'),
+    line: color('line'),
+    grid: color('grid'),
+    accent: color('accent'),
+    tint: color('accent-tint'),
+  }
+}
+
+const secondsOf = (time: string) => (Date.parse(time) / 1000) as UTCTimestamp
+
+const periodOf = (minutes: number) => (time: Time) =>
+  formatPeriod(new Date((time as number) * 1000).toISOString(), minutes)
+
+interface Box {
+  left: number
+  right: number
+  top: number
+  bottom: number
+}
+
+const overlap = (a: Box, b: Box) =>
+  a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+
+const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high)
+
+function line(canvas: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number) {
+  canvas.beginPath()
+  // In the middle of a pixel, or a line of one pixel would be a blurred one of two.
+  canvas.moveTo(x1 === x2 ? Math.round(x1) + 0.5 : x1, y1)
+  canvas.lineTo(x1 === x2 ? Math.round(x2) + 0.5 : x2, y2)
+  canvas.stroke()
+}
+
+function circle(canvas: CanvasRenderingContext2D, x: number, y: number, radius: number) {
+  canvas.beginPath()
+  canvas.arc(x, y, radius, 0, 2 * Math.PI)
+}
+
+function dot(canvas: CanvasRenderingContext2D, x: number, y: number, fill: string, edge: string) {
+  circle(canvas, x, y, 6)
+  canvas.fillStyle = '#ffffff'
+  canvas.fill()
+  circle(canvas, x, y, 4)
+  canvas.fillStyle = fill
+  canvas.strokeStyle = edge
+  canvas.lineWidth = 2
+  canvas.fill()
+  canvas.stroke()
+  canvas.lineWidth = 1
+}
+
+/** direction: 1 points up, -1 down. */
+function triangle(canvas: CanvasRenderingContext2D, x: number, y: number, direction: 1 | -1) {
+  canvas.beginPath()
+  canvas.moveTo(x, y - 6 * direction)
+  canvas.lineTo(x + 7, y + 5 * direction)
+  canvas.lineTo(x - 7, y + 5 * direction)
+  canvas.closePath()
+}
+
+function box(canvas: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, radius: number) {
+  canvas.beginPath()
+  canvas.roundRect(Math.round(x) + 0.5, Math.round(y) + 0.5, Math.round(width), height, radius)
+}

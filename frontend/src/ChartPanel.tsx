@@ -1,0 +1,121 @@
+import { useEffect, useRef, useState } from 'react'
+import { type Picked, type PriceChart, createPriceChart } from './chart.ts'
+import { formatCount, formatPeriod, formatPrice } from './format.ts'
+import type { Candle } from './messages.ts'
+import { Note } from './Note.tsx'
+import type { Scene } from './scene.ts'
+import type { Texts } from './texts.ts'
+
+interface Props {
+  scene: Scene | null // null: there is no price yet
+  onPick: (mark: Picked) => void // a click on a mark
+  t: Texts
+}
+
+/** Candles and volumes of one symbol, the figures of one candle, and what the signs mean. */
+export function ChartPanel({ scene, onPick, t }: Props) {
+  const [hovered, setHovered] = useState<string | null>(null) // when that candle begins
+  const candles = scene?.candles ?? []
+  const candle = candles.find((each) => each.time_tst === hovered) ?? candles.at(-1)
+  return (
+    <section className="panel chart">
+      {scene && candle ? (
+        <>
+          <Readout candle={candle} minutes={scene.session.candle_minutes} t={t} />
+          <Plot scene={scene} onHover={setHovered} onPick={onPick} label={t.chartOf(scene.symbol)} />
+          <Legend t={t} />
+        </>
+      ) : (
+        <p className="no-prices">{t.noPrices}</p>
+      )}
+    </section>
+  )
+}
+
+/** Lets the chart, which knows nothing of React, follow the scene. */
+function Plot(props: {
+  scene: Scene
+  onHover: (candleTime: string | null) => void
+  onPick: (mark: Picked) => void
+  label: string
+}) {
+  const { scene, onHover, onPick, label } = props
+  const place = useRef<HTMLDivElement>(null)
+  const chart = useRef<PriceChart>(null)
+  const pick = useRef(onPick)
+
+  useEffect(() => {
+    pick.current = onPick
+  })
+  useEffect(() => {
+    const created = createPriceChart(place.current!, {
+      onHover,
+      onPick: (mark) => pick.current(mark),
+    })
+    chart.current = created
+    return () => created.remove()
+  }, [onHover])
+  useEffect(() => {
+    chart.current!.show(scene)
+  }, [scene])
+
+  return <div className="plot" ref={place} role="img" aria-label={label} />
+}
+
+function Readout({ candle, minutes, t }: { candle: Candle; minutes: number; t: Texts }) {
+  const prices = [
+    [t.open, candle.open],
+    [t.high, candle.high],
+    [t.low, candle.low],
+    [t.close, candle.close],
+  ] as const
+  const volumes = [
+    ['buy', t.buy, t.buyNote, candle.buy_volume],
+    ['sell', t.sell, t.sellNote, candle.sell_volume],
+    ['unknown', t.unknown, t.unknownNote, candle.unknown_volume],
+  ] as const
+  return (
+    <p className="readout">
+      <b>{formatPeriod(candle.time_tst, minutes)} TST</b>
+      {prices.map(([label, value]) => (
+        <span key={label}>
+          {label} <b>{formatPrice(value)}</b>
+        </span>
+      ))}
+      <span>
+        {t.volume} <b>{formatCount(candle.volume)}</b>
+      </span>
+      {volumes.map(([side, label, note, value]) => (
+        <span key={side}>
+          <i className="swatch" style={{ background: `var(--${side})` }} />
+          <Note text={note}>{label}</Note> <b>{formatCount(value)}</b>
+        </span>
+      ))}
+    </p>
+  )
+}
+
+/** Every sign of the chart once, drawn the same way. */
+function Legend({ t }: { t: Texts }) {
+  const signs = [
+    [t.up, <rect x="4" y="1.5" width="6" height="11" fill="var(--up)" stroke="var(--candle)" />],
+    [t.down, <rect x="4" y="1.5" width="6" height="11" fill="var(--down)" stroke="var(--down)" />],
+    [t.buyAlert, <path d="M7 1.5 13 12H1Z" fill="var(--buy)" />],
+    [t.sellAlert, <path d="M7 12.5 13 2H1Z" fill="var(--sell)" />],
+    [t.simulatedBuy, <circle cx="7" cy="7" r="4" fill="#fff" stroke="var(--ink)" strokeWidth="2" />],
+    [t.simulatedSell, <circle cx="7" cy="7" r="5" fill="var(--ink)" />],
+    [t.news, <path d="M7 1.5 12.5 7 7 12.5 1.5 7Z" fill="var(--ink)" />],
+  ] as const
+  return (
+    <ul className="legend">
+      {signs.map(([label, sign]) => (
+        <li key={label}>
+          <svg width="14" height="14" aria-hidden="true">
+            {sign}
+          </svg>
+          {label}
+        </li>
+      ))}
+    </ul>
+  )
+}

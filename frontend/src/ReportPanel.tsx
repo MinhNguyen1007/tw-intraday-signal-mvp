@@ -3,6 +3,7 @@ import { SIDES } from './AlertTable.tsx'
 import { formatClock, formatDate } from './format.ts'
 import { loadReport } from './loadReport.ts'
 import type { Alert, CitedNews, Report } from './messages.ts'
+import { languageOf } from './NewsStream.tsx'
 import { Note } from './Note.tsx'
 import { type Language, TEXTS, type Texts, explainFailure, explainReason } from './texts.ts'
 
@@ -11,24 +12,31 @@ const LABEL = 'Internal simulated research note, not trading advice.'
 
 interface Props {
   alert: Alert | null // the one that is open
-  live: boolean
+  report: Report | 'LOADING' | 'FAILED'
+  onTryAgain: () => void
+  hidden: boolean
   language: Language
 }
 
 /** The report of one alert. All of it is shown as plain text, never as HTML or Markdown. */
-export function ReportPanel({ alert, live, language }: Props) {
+export function ReportPanel({ alert, report, onTryAgain, hidden, language }: Props) {
   const t = TEXTS[language]
   const panel = useRef<HTMLElement>(null)
-  const { report, tryAgain } = useReport(alert, live)
   const alertId = alert?.alert_id
 
   useEffect(() => {
-    // On a narrow screen the panel lies below the table, where nobody would see it open.
-    if (alertId && isBelowTheTable(panel.current!)) panel.current!.scrollIntoView()
+    panel.current!.scrollTop = 0 // the next report is read from its beginning
   }, [alertId])
 
   return (
-    <section className="panel report" ref={panel}>
+    <section
+      className="report"
+      id="report"
+      role="tabpanel"
+      aria-labelledby="report-tab"
+      hidden={hidden}
+      ref={panel}
+    >
       <h2>{t.report}</h2>
       <p className="label" lang="en">
         {typeof report === 'object' ? report.label : LABEL}
@@ -52,7 +60,7 @@ export function ReportPanel({ alert, live, language }: Props) {
             ) : report === 'FAILED' ? (
               <p className="empty">
                 {t.loadingFailed}{' '}
-                <button type="button" onClick={tryAgain}>
+                <button type="button" onClick={onTryAgain}>
                   {t.tryAgain}
                 </button>
               </p>
@@ -69,7 +77,7 @@ export function ReportPanel({ alert, live, language }: Props) {
 }
 
 /** Loads the report of the open alert as soon as it is written. */
-function useReport(alert: Alert | null, live: boolean) {
+export function useReport(alert: Alert | null, live: boolean) {
   const id = alert?.report_status === 'DONE' ? alert.alert_id : null
   const [answer, setAnswer] = useState<{ id: string; report: Report | 'FAILED' } | null>(null)
   const [attempt, setAttempt] = useState(1)
@@ -182,8 +190,7 @@ function News({ id, news, language }: { id: string; news?: CitedNews; language: 
       </dt>
       {news ? (
         <dd>
-          {/* Titles are in English or in Traditional Chinese, which has its own letter forms. */}
-          <p lang={/\p{Script=Han}/u.test(news.headline) ? 'zh-Hant' : 'en'}>{news.headline}</p>
+          <p lang={languageOf(news.headline)}>{news.headline}</p>
           <p className="hint">
             <Times time={news.timestamp_tst} />, {formatDate(news.timestamp_tst, language)}
           </p>
@@ -203,9 +210,4 @@ function Times({ time }: { time: string }) {
 function explainState(status: Alert['report_status'], t: Texts): string {
   const problem = status === 'FAILED' || status === 'NO_REPORT' ? t.reportProblems[status] : null
   return problem ? `${t.reportStatus[status]} · ${problem}` : t.reportStatus[status]
-}
-
-function isBelowTheTable(panel: HTMLElement): boolean {
-  const table = panel.previousElementSibling!
-  return panel.getBoundingClientRect().top >= table.getBoundingClientRect().bottom
 }

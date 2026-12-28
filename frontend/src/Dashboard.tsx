@@ -69,8 +69,10 @@ export function Dashboard({ view, language, onLanguage }: Props) {
           </p>
         )}
 
-        <ReplayControl replay={replay} live={connection === 'LIVE'} t={t} />
-        <Counts replay={replay} t={t} />
+        <div className="panel strip">
+          <ReplayControl replay={replay} live={connection === 'LIVE'} t={t} />
+          <Counts replay={replay} t={t} />
+        </div>
 
         <Results view={view} language={language} />
       </main>
@@ -115,7 +117,7 @@ function Counts({ replay, t: { counts: t } }: { replay: Replay | null; t: Texts 
     ['suppressed', t.suppressed, replay?.suppressed_alerts, t.suppressedNote],
   ] as const
   return (
-    <dl className="panel counts">
+    <dl className="counts">
       {counts.map(([key, label, count, note]) => (
         <div key={key}>
           <dt>

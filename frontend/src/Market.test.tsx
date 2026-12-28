@@ -1,0 +1,371 @@
+// @vitest-environment happy-dom
+import { act } from 'react'
+import { type Root, createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { App } from './App.tsx'
+import type { ChartHandlers } from './chart.ts'
+import { Feed } from './feed.ts'
+import type { Market } from './messages.ts'
+import type { Scene } from './scene.ts'
+import { MARKET, SAMPLE_DAY, answerFor, candle, newsItem, symbolWith } from './testData.ts'
+
+// The page with a chart: symbols, candles, news, and how a click in one part shows in the
+// others. The simulated browser cannot draw, so here the chart only notes down what it was
+// given (`charts`), and a test clicks on it by calling what the real one would call.
+
+interface FakeChart {
+  scene: Scene
+  handlers: ChartHandlers
+  removed: boolean
+}
+const { charts } = vi.hoisted(() => ({ charts: [] as FakeChart[] }))
+vi.mock('./chart.ts', () => ({
+  createPriceChart: (_: HTMLElement, handlers: ChartHandlers) => {
+    const chart = { handlers, removed: false } as FakeChart
+    charts.push(chart)
+    return {
+      show: (scene: Scene) => (chart.scene = scene),
+      remove: () => (chart.removed = true),
+    }
+  },
+}))
+
+let socket: EventTarget & { close: () => void }
+let root: Root
+let scrolled: string[] // what was scrolled into view
+const [FIRST_2330, FIRST_2317] = SAMPLE_DAY.map((alert) => alert.alert_id) as [string, string]
+
+const REPLAY = {
+  status: 'RUNNING',
+  speed: 60,
+  session_time_tst: MARKET.session_time_tst,
+  clean_ticks: 150,
+  dirty_ticks: 2,
+  flagged_ticks: 0,
+  suppressed_alerts: 0,
+  error: null,
+}
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'WebSocket',
+    class extends EventTarget {
+      constructor() {
+        super()
+        socket = this
+      }
+      close() {}
+    },
+  )
+  charts.length = 0
+  scrolled = []
+  Element.prototype.scrollIntoView = function () {
+    scrolled.push(this.className || this.tagName)
+  }
+  localStorage.clear()
+  vi.spyOn(console, 'error')
+})
+
+afterEach(async () => {
+  await act(() => root.unmount())
+  expect(console.error).not.toHaveBeenCalled()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+/** Open the page. Every finished report cites N02, see answerFor. */
+async function open(market: object = MARKET, alerts: object[] = SAMPLE_DAY) {
+  vi.stubGlobal('fetch', async (url: string) => {
+    const answer = url.endsWith('/report')
+      ? answerFor(decodeURIComponent(url.split('/')[2]!))
+      : url === '/market'
+        ? { seq: 10, ...market }
+        : { seq: 10, replay: REPLAY, alerts }
+    return new Response(JSON.stringify(answer))
+  })
+  document.body.innerHTML = '<div id="root"></div>'
+  root = createRoot(document.getElementById('root')!)
+  await act(() => root.render(<App feed={new Feed({ market: true })} />))
+  await act(async () => socket.dispatchEvent(new Event('open')))
+}
+
+let seq = 10
+const send = (type: string, data: object) =>
+  act(() => {
+    socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ seq: ++seq, type, data }) }))
+  })
+const sendMarket = (changes: Partial<Market>) => send('market', { ...MARKET, symbols: [], news: [], ...changes })
+
+const find = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!
+const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)]
+const words = (element: Element) =>
+  [...element.querySelectorAll('*')]
+    .flatMap((each) => [...each.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE))
+    .map((node) => node.textContent!.trim())
+    .filter(Boolean)
+    .join(' ')
+const click = (element: HTMLElement) => act(async () => element.click())
+
+const chart = () => charts.findLast((each) => !each.removed)!
+const symbol = (name: string) => find<HTMLInputElement>(`input[name="symbol"][value="${name}"]`)
+const shownSymbol = () => find<HTMLInputElement>('input[name="symbol"]:checked').value
+const tab = () => find('[role="tab"][aria-selected="true"]').textContent!.replace(/\d+$/, '').trim()
+const tabNamed = (name: string) => all('[role="tab"]').find((each) => each.textContent!.startsWith(name))!
+const row = (id: string) => all('.alerts tbody tr')[SAMPLE_DAY.findIndex((each) => each.alert_id === id)]!
+const openRows = () => all('.alerts tbody tr').filter((each) => each.className === 'open')
+const items = () => all('.stream li')
+const ids = () => items().map((item) => item.querySelector('code')!.textContent)
+const item = (id: string) => items().find((each) => each.querySelector('code')!.textContent === id)!
+const highlighted = () => ({
+  alerts: chart().scene.alerts.filter((mark) => mark.open).map((mark) => mark.id),
+  news: chart().scene.news.filter((mark) => mark.open).map((mark) => mark.id),
+})
+
+// --- Symbols ----------------------------------------------------------------
+
+test('symbol1: both symbols with price, change and volumes, as the server sends them', async () => {
+  await open()
+  const cards = all('.symbols label').map(words)
+  expect(cards[0]).toBe('2317 185.5 +0.27% Aggressive buy 37,500 Aggressive sell 38,500')
+  // 1,650 + 1,800 + 1,450 + 3,750 = 8,650 and 1,700 + 2,300 + 2,250 + 800 = 7,050
+  expect(cards[1]).toBe('2330 1,060 +0.95% Aggressive buy 8,650 Aggressive sell 7,050')
+})
+
+test('symbol2: choosing a symbol changes the chart and nothing else', async () => {
+  await open()
+  expect(shownSymbol()).toBe('2317')
+  expect(chart().scene.symbol).toBe('2317')
+
+  await click(symbol('2330'))
+  expect(chart().scene.symbol).toBe('2330')
+  expect(chart().scene.candles).toEqual(MARKET.symbols[1]!.candles)
+  expect(charts).toHaveLength(1) // the same chart, so nothing flickers
+  expect(tab()).toBe('News')
+})
+
+test('symbol3: a change that cannot be calculated is a dash', async () => {
+  const candles = [candle('09:00', [10, 10, 10, 10])]
+  await open({ ...MARKET, symbols: [symbolWith('9999', candles, { change_pct: null })] })
+  expect(words(find('.symbols label'))).toMatch(/^9999 10 – /)
+})
+
+test('symbol4: the chosen symbol stays chosen when a new replay starts', async () => {
+  await open()
+  await click(symbol('2330'))
+  await send('reset', { ...REPLAY, session_time_tst: null })
+  expect(all('input[name="symbol"]')).toEqual([])
+
+  // 2317 trades first. Its chart must not flash up before 2330 comes.
+  await sendMarket({ symbols: [symbolWith('2317', [candle('09:00', [185, 185, 185, 185])])] })
+  expect(all('input[name="symbol"]:checked')).toEqual([])
+  await sendMarket({ symbols: [symbolWith('2330', [candle('09:00', [1050, 1050, 1050, 1050])])] })
+  expect(shownSymbol()).toBe('2330')
+  expect(chart().scene.candles).toHaveLength(1)
+})
+
+// --- Candles ----------------------------------------------------------------
+
+test('candle1: the last candle is updated while the replay runs', async () => {
+  await open()
+  await click(symbol('2330'))
+  const grown = candle('09:15', [1055, 1070, 1045, 1070], [4000, 800, 100])
+  await sendMarket({ symbols: [symbolWith('2330', [grown])] })
+  expect(chart().scene.candles).toHaveLength(4)
+  expect(chart().scene.candles[3]).toEqual(grown)
+  expect(words(find('.readout'))).toContain('09:15–09:20 TST Open 1,055 High 1,070 Low 1,045 Close 1,070')
+})
+
+test('candle2: the figures follow the mouse, and return to the last candle', async () => {
+  await open()
+  await click(symbol('2330'))
+  const last =
+    '09:15–09:20 TST Open 1,055 High 1,060 Low 1,045 Close 1,060 Volume 4,650 Buy 3,750 Sell 800 Unknown 100'
+  expect(words(find('.readout'))).toBe(last)
+
+  act(() => chart().handlers.onHover('2026-12-23T09:00:00+08:00'))
+  expect(words(find('.readout'))).toBe(
+    '09:00–09:05 TST Open 1,050 High 1,060 Low 1,045 Close 1,050 Volume 3,950 Buy 1,650 Sell 1,700 Unknown 600',
+  )
+  act(() => chart().handlers.onHover(null))
+  expect(words(find('.readout'))).toBe(last)
+})
+
+test('candle3: before the first replay there is no chart and no made-up figure', async () => {
+  await open({ ...MARKET, session_time_tst: null, session_open_tst: null, session_close_tst: null, symbols: [], news: [] }, [])
+  expect(charts).toEqual([])
+  expect(find('.chart').textContent).toContain('No prices yet')
+  expect(find('.stream').textContent).toContain('No news yet')
+})
+
+test('candle4: a new replay clears the chart', async () => {
+  await open()
+  await send('reset', { ...REPLAY, session_time_tst: null })
+  expect(charts.every((each) => each.removed)).toBe(true)
+  expect(items()).toEqual([])
+  expect(find('.chart').textContent).toContain('No prices yet')
+})
+
+// --- News -------------------------------------------------------------------
+
+test('news1: the newest is on top, with its time, symbol and title', async () => {
+  await open()
+  expect(ids()).toEqual(['N04', 'N02', 'N07', 'N01'])
+  expect(words(item('N04'))).toBe('09:18:00 TST 2330 N04 [Mock] Headline of N04')
+  expect(tabNamed('News').textContent).toMatch(/4$/)
+
+  await sendMarket({ news: [newsItem('N08', '09:40:00', '2317')] })
+  expect(ids()).toEqual(['N08', 'N04', 'N02', 'N07', 'N01'])
+})
+
+test('news2: only the chosen symbol, or all', async () => {
+  await open()
+  await click(symbol('2330'))
+  await click(find('input[name="news"][value="symbol"]'))
+  expect(ids()).toEqual(['N04', 'N02', 'N01'])
+  await click(symbol('2317'))
+  expect(ids()).toEqual(['N07'])
+  await click(find('input[name="news"][value="all"]'))
+  expect(ids()).toEqual(['N04', 'N02', 'N07', 'N01'])
+})
+
+test('news3: a click shows the text, marks the moment on the chart and changes the symbol', async () => {
+  await open()
+  expect(find('.stream').textContent).not.toContain('Body of N02.')
+  await click(item('N02').querySelector('button')!)
+  expect(item('N02').textContent).toContain('Body of N02.')
+  expect(shownSymbol()).toBe('2330')
+  expect(highlighted()).toEqual({ alerts: [], news: ['N02'] })
+
+  await click(item('N07').querySelector('button')!) // one at a time
+  expect(find('.stream').textContent).not.toContain('Body of N02.')
+  expect(shownSymbol()).toBe('2317')
+  expect(highlighted().news).toEqual(['N07'])
+
+  await click(item('N07').querySelector('button')!) // a second click closes it
+  expect(find('.stream').textContent).not.toContain('Body of N07.')
+  expect(highlighted().news).toEqual([])
+})
+
+test('news4: HTML in the news is shown as text and never becomes part of the page', async () => {
+  const evil = {
+    headline: '<img src=x onerror="document.title=\'hacked\'"> <b>Buy now</b>',
+    body: '<script>document.title="hacked"</script> <a href="//evil.test">click</a>',
+    symbol: '2330',
+  }
+  await open({ ...MARKET, news: [newsItem('X1', '09:10:00', '2330', evil)] })
+  await click(item('X1').querySelector('button')!)
+  expect(item('X1').textContent).toContain(evil.headline)
+  expect(item('X1').textContent).toContain(evil.body)
+  expect(all('.stream img, .stream b, .stream script, .stream a')).toEqual([])
+  expect(document.title).toBe('Taiwan Intraday Signal Replay')
+})
+
+test('news5: what the open report cites is marked, and only that', async () => {
+  await open()
+  const cited = () => items().filter((each) => each.querySelector('.cited')).map((each) => each.querySelector('code')!.textContent)
+  expect(cited()).toEqual([])
+  await click(row(FIRST_2330))
+  expect(cited()).toEqual(['N02'])
+  // The mark belongs to the report: a new replay closes it.
+  await send('reset', { ...REPLAY, session_time_tst: null })
+  await sendMarket({ news: MARKET.news, symbols: MARKET.symbols })
+  expect(cited()).toEqual([])
+})
+
+test('news6: a Chinese title is marked as such, for its letter forms', async () => {
+  await open({ ...MARKET, news: [newsItem('N07', '08:50:00', '2317', { headline: '[模擬]鴻海傳獲新訂單' })] })
+  expect(item('N07').querySelector('[lang="zh-Hant"]')!.textContent).toContain('鴻海')
+})
+
+// --- From one part to the other ---------------------------------------------
+
+test('link1: a click on an alert shows its symbol, its mark and its report', async () => {
+  await open()
+  expect(tab()).toBe('News')
+  await click(row(FIRST_2330))
+  expect(shownSymbol()).toBe('2330')
+  expect(highlighted()).toEqual({ alerts: [FIRST_2330], news: [] })
+  expect(tab()).toBe('Report')
+  expect(find('.report').hidden).toBe(false)
+  expect(find('.stream').hidden).toBe(true)
+  expect(find('.report').textContent).toContain('2330 BUY')
+})
+
+test('link2: a click on a mark of the chart chooses the row of the table', async () => {
+  await open()
+  await click(symbol('2330'))
+  await act(async () => chart().handlers.onPick({ kind: 'alert', id: FIRST_2330 }))
+  expect(openRows()).toEqual([row(FIRST_2330)])
+  expect(scrolled).toEqual(['open']) // the row, not the report
+  expect(tab()).toBe('Report')
+  expect(find('.report').textContent).toContain('09:15:10 TST')
+})
+
+test('link3: a click on a news mark opens that news', async () => {
+  await open()
+  await click(symbol('2330'))
+  await click(row(FIRST_2330))
+  await act(async () => chart().handlers.onPick({ kind: 'news', id: 'N04' }))
+  expect(tab()).toBe('News')
+  expect(item('N04').textContent).toContain('Body of N04.')
+  expect(scrolled.at(-1)).toBe('open') // the list is long, so it is brought into sight
+  // The report stays open behind the other tab, so what it cites stays marked.
+  expect(highlighted()).toEqual({ alerts: [FIRST_2330], news: ['N04'] })
+  expect(item('N02').querySelector('.cited')).not.toBeNull()
+})
+
+test('link4: opening an alert takes the highlight away from the news', async () => {
+  await open()
+  await click(item('N02').querySelector('button')!)
+  await click(row(FIRST_2330))
+  expect(highlighted()).toEqual({ alerts: [FIRST_2330], news: [] })
+})
+
+test('link5: news that the filter hides is not opened out of sight', async () => {
+  await open()
+  await click(symbol('2330'))
+  await click(find('input[name="news"][value="symbol"]'))
+  await click(row(FIRST_2317))
+  expect(ids()).toEqual(['N07'])
+  expect(shownSymbol()).toBe('2317')
+})
+
+test('link6: new data keeps everything that is open', async () => {
+  await open()
+  await click(row(FIRST_2330))
+  await sendMarket({ news: [newsItem('N08', '09:40:00', '2317')], symbols: [symbolWith('2317', [candle('09:20', [186, 186, 186, 186])])] })
+  expect(shownSymbol()).toBe('2330')
+  expect(tab()).toBe('Report')
+  expect(highlighted().alerts).toEqual([FIRST_2330])
+})
+
+test('tab1: the arrow keys go from one tab to the other', async () => {
+  await open()
+  act(() => tabNamed('News').focus())
+  const press = (key: string) =>
+    act(() => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+    })
+  press('ArrowRight')
+  expect(tab()).toBe('Report')
+  expect(document.activeElement).toBe(tabNamed('Report'))
+  press('ArrowRight')
+  expect(tab()).toBe('News')
+  // The Tab key stops only at the one that is shown.
+  expect(all('[role="tab"]').map((each) => each.tabIndex)).toEqual([0, -1])
+})
+
+test('viet1: every new label is there in Vietnamese', async () => {
+  await open()
+  await click(find('button[lang="vi"]'))
+  await click(symbol('2330'))
+  expect(words(all('.symbols label')[1]!)).toBe('2330 1,060 +0.95% Mua chủ động 8,650 Bán chủ động 7,050')
+  expect(words(find('.readout'))).toBe(
+    '09:15–09:20 TST Mở 1,055 Cao 1,060 Thấp 1,045 Đóng 1,060 Khối lượng 4,650 Mua 3,750 Bán 800 Không rõ 100',
+  )
+  expect(tab()).toBe('Tin tức')
+  await click(row(FIRST_2330))
+  expect(tab()).toBe('Báo cáo')
+  expect(item('N02').querySelector('.cited')!.textContent).toBe('Báo cáo đang mở trích dẫn')
+})

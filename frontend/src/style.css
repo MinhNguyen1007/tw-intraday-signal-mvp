@@ -18,6 +18,15 @@
   --bad-tint: #fdeeee;
   --caution: #96600a;
   --caution-tint: #fdf4e0;
+  /* The chart, see chart.ts. Candles have no hue: in Taiwan red means up and green down, in the
+     West it is the other way round. Buy and sell have the same colors everywhere. */
+  --up: #ffffff;
+  --down: #3d5267;
+  --candle: #3d5267;
+  --buy: #2a78d6;
+  --sell: #eb6834;
+  --unknown: #b3bdc7;
+  --grid: #e9eef2;
   font: 15px/1.45 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', sans-serif;
 }
 
@@ -28,6 +37,10 @@
 
 html {
   scrollbar-gutter: stable; /* the page does not jump when it becomes longer than the screen */
+}
+
+[hidden] {
+  display: none !important;
 }
 
 body {
@@ -59,15 +72,15 @@ h2 {
 .band {
   background: var(--band);
   color: var(--band-ink);
-  padding-block: 12px;
+  padding-block: 6px;
 }
 
-/* One row, so that the table below has room for a whole day of alerts. */
+/* One row, so that chart and alerts fit on the screen of a laptop. */
 .band .wide {
   display: grid;
-  grid-template: 'title clocks tools' auto / fit-content(320px) 1fr auto;
+  grid-template: 'title clocks tools' auto / minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 14px 36px;
+  gap: 10px 32px;
 }
 
 .title {
@@ -75,12 +88,12 @@ h2 {
 }
 
 .title h1 {
-  font-size: 1.2rem;
+  font-size: 1.07rem;
 }
 
 .title p {
   color: var(--band-soft);
-  font-size: 0.87rem;
+  font-size: 0.8rem;
   line-height: 1.3;
   text-wrap: balance; /* two lines of about the same length, never a single word left over */
 }
@@ -165,7 +178,9 @@ h2 {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 14px 28px;
+  gap: 10px 26px;
+  font-size: 0.8rem;
+  line-height: 1.3;
 }
 
 .clock p:first-child {
@@ -178,7 +193,7 @@ h2 {
 }
 
 .clock .digits {
-  font-size: 2.2rem;
+  font-size: 1.6rem;
   font-weight: 600;
   line-height: 1.1;
   letter-spacing: -0.01em;
@@ -194,8 +209,7 @@ h2 {
 
 .session {
   display: flex;
-  gap: 14px 28px;
-  margin-left: auto;
+  gap: 10px 22px;
 }
 
 .session dt {
@@ -211,8 +225,8 @@ h2 {
 
 main {
   display: grid;
-  gap: 12px;
-  padding-block: 12px 32px;
+  gap: 8px;
+  padding-block: 8px 24px;
 }
 
 .panel {
@@ -233,15 +247,24 @@ main {
 
 /* --- Replay control --- */
 
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding-block: 6px;
+}
+
 .control {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 14px 28px;
+  gap: 8px 20px;
 }
 
 .status {
-  flex: 1 1 140px;
+  flex: 0 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--soft);
@@ -301,7 +324,8 @@ legend {
   padding: 0;
 }
 
-fieldset label {
+.control label,
+.filter label {
   position: relative;
 }
 
@@ -315,38 +339,41 @@ fieldset input[type='radio'] {
   cursor: pointer;
 }
 
-fieldset label span,
-fieldset input[type='text'],
+.control label span,
+.filter label span,
+.control input[type='text'],
 .control button {
   display: block;
-  height: 38px;
+  height: 32px;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--panel);
   color: var(--ink);
   font: inherit;
-  line-height: 36px;
-  padding: 0 14px;
+  line-height: 30px;
+  padding: 0 11px;
 }
 
-fieldset label:hover span {
+fieldset label:hover input + span {
   border-color: #9fb0c1;
 }
 
-fieldset input:checked + span {
+.control input:checked + span,
+.filter input:checked + span {
   background: var(--accent-tint);
   border-color: var(--accent);
   color: var(--accent-dark);
   font-weight: 600;
 }
 
-fieldset input:focus-visible + span {
+.control input:focus-visible + span,
+.filter input:focus-visible + span {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 fieldset input[type='text'] {
-  width: 104px;
+  width: 84px;
 }
 
 fieldset input[type='text']::placeholder {
@@ -358,7 +385,7 @@ fieldset input[aria-invalid='true'] {
 }
 
 .control button {
-  min-width: 148px;
+  min-width: 116px;
   background: var(--accent);
   border-color: var(--accent);
   color: #ffffff;
@@ -400,26 +427,24 @@ fieldset:disabled input {
 /* --- Counts --- */
 
 .counts {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  padding-inline: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
 }
 
 .counts > div {
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  padding-inline: 20px;
+  gap: 7px;
 }
 
-.counts > div + div {
-  border-left: 1px solid var(--line);
+.counts dt {
+  color: var(--soft);
 }
 
 .counts .number {
-  font-size: 1.5rem;
+  font-size: 1.07rem;
   font-weight: 600;
-  line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
 
@@ -478,18 +503,309 @@ fieldset:disabled input {
   white-space: normal;
 }
 
-/* --- Alerts and report --- */
+/* --- The two columns --- */
 
 .results {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 372px;
+  grid-template-columns: minmax(0, 1fr) 380px;
   align-items: start;
-  gap: 12px;
+  gap: 8px;
+}
+
+.results .main {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
 }
 
 .results .panel {
-  min-height: 240px;
+  padding: 6px 16px;
 }
+
+/* --- Symbols --- */
+
+.symbols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  min-height: 54px;
+}
+
+.symbols label {
+  position: relative;
+  display: grid;
+  grid-template: 'code last change volumes' auto 'balance balance balance balance' 4px / auto auto 1fr auto;
+  align-items: center;
+  gap: 5px 12px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.symbols label:hover {
+  border-color: #9fb0c1;
+}
+
+.symbols label:has(input:checked) {
+  background: var(--accent-tint);
+  border-color: var(--accent);
+}
+
+.symbols label:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.symbols .code {
+  color: var(--soft);
+}
+
+.symbols input:checked + .code {
+  color: var(--accent-dark);
+}
+
+.symbols .last {
+  font-size: 1.33rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.symbols .change {
+  justify-self: start;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.symbols .volumes {
+  display: grid;
+  gap: 0 12px;
+  font-size: 0.8rem;
+  line-height: 1.25;
+  color: var(--soft);
+}
+
+.symbols .volumes > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.symbols .volumes b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* The notes lie above the invisible radio button, or the mouse would never reach them. */
+.symbols .note {
+  z-index: 1;
+}
+
+.balance {
+  grid-area: balance;
+  display: flex;
+  gap: 2px;
+  height: 4px;
+}
+
+.balance i {
+  flex-basis: 0;
+  border-radius: 1px;
+}
+
+/* --- Chart --- */
+
+.plot {
+  height: clamp(200px, calc(100vh - 410px), 480px);
+  margin-inline: -8px;
+}
+
+/* The link to TradingView. In its usual place it would cover the first volumes, so it goes into
+   the empty corner where the two axes meet. The library clips it there, with an inline style. */
+.plot td > div {
+  overflow: visible !important;
+}
+
+.plot a#tv-attr-logo {
+  right: -42px;
+  bottom: -23px;
+  left: auto;
+}
+
+.readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  color: var(--soft);
+  font-size: 0.87rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.readout b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin-right: 5px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  color: var(--soft);
+  font-size: 0.8rem;
+  list-style: none;
+  padding: 2px 0 0;
+}
+
+.legend svg {
+  margin-right: 5px;
+  vertical-align: -2px;
+}
+
+.no-prices {
+  display: grid;
+  place-items: center;
+  height: clamp(242px, calc(100vh - 368px), 522px); /* as high as the chart with its texts */
+  color: var(--soft);
+}
+
+/* --- News and report --- */
+
+/* As high as what is left of the screen below the strip, with its own scrolling. So news and
+   report stay next to the chart however long they are. */
+.results .side {
+  position: sticky;
+  top: 8px;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 124px);
+  min-height: 320px;
+  padding: 0;
+}
+
+.tabs {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+  padding-inline: 8px;
+}
+
+.tabs button {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--soft);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  margin-bottom: -1px;
+  padding: 8px 10px 6px;
+}
+
+.tabs button:hover {
+  color: var(--ink);
+}
+
+.tabs button[aria-selected='true'] {
+  border-color: var(--accent);
+  color: var(--accent-dark);
+}
+
+.tabs button:focus-visible {
+  outline-offset: -2px;
+}
+
+.stream,
+.report {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  padding: 8px 16px 12px;
+}
+
+/* The tab above says it already. A screen reader still finds the title. */
+.report h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.filter label span {
+  height: 26px;
+  font-size: 0.87rem;
+  line-height: 24px;
+}
+
+.stream ol {
+  list-style: none;
+  margin: 8px -16px 0;
+  padding: 0;
+}
+
+.stream li {
+  border-top: 1px solid #edf1f4;
+  padding: 6px 16px 7px;
+}
+
+.stream li.open {
+  background: var(--accent-tint);
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+.stream .meta {
+  color: var(--soft);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.stream .meta strong {
+  color: var(--ink);
+  margin-inline: 4px;
+}
+
+.stream li button {
+  display: block;
+  width: 100%;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  line-height: 1.35;
+  padding: 0;
+  text-align: left;
+}
+
+.stream li button:hover {
+  color: var(--accent-dark);
+  text-decoration: underline;
+}
+
+.stream li.open button {
+  font-weight: 600;
+}
+
+.stream button + p {
+  margin-top: 4px;
+}
+
+.cited {
+  background: var(--accent);
+  border-radius: 4px;
+  color: #ffffff;
+  font-weight: 600;
+  margin-left: 8px;
+  padding: 1px 6px;
+}
+
+/* --- Alerts --- */
 
 .count {
   display: inline-block;
@@ -558,12 +874,12 @@ fieldset:disabled input {
   margin: 4px -12px 0;
   border-collapse: collapse;
   font-size: 0.93rem;
-  line-height: 1.3;
+  line-height: 1.2;
 }
 
 .alerts th,
 .alerts td {
-  padding: 3px 8px;
+  padding: 2px 8px;
   text-align: left;
   vertical-align: middle;
 }
@@ -592,9 +908,12 @@ fieldset:disabled input {
 }
 
 .alerts .ict {
-  display: block;
   color: var(--soft);
-  font-size: 0.87rem;
+  font-size: 0.8rem;
+}
+
+.alerts td .ict {
+  display: block;
 }
 
 .alerts .strong,
@@ -728,14 +1047,9 @@ code {
   .wide {
     max-width: 1744px; /* 1680 for the content, 32 on each side */
   }
-  /* The title takes one line in both languages. If a font is too wide for that, the title
-     wraps and not the clocks. */
-  .band .wide {
-    grid-template-columns: fit-content(480px) minmax(max-content, 1fr) auto;
-  }
   /* The report gets most of the new room. The table stays at least as wide as at 1366. */
   .results {
-    grid-template-columns: minmax(904px, 16fr) minmax(0, 9fr);
+    grid-template-columns: minmax(914px, 16fr) minmax(0, 9fr);
   }
   /* All sources end at the right edge. A source shares the last line of its sentence, and
      takes a line of its own only if it does not fit there. */
@@ -759,7 +1073,14 @@ code {
   }
   .alerts th,
   .alerts td {
-    padding: 5px 10px;
+    padding: 3px 10px;
+  }
+  /* Below the chart there is room for the seven alerts of the sample day. */
+  .plot {
+    height: clamp(260px, calc(100vh - 642px), 560px);
+  }
+  .no-prices {
+    height: clamp(306px, calc(100vh - 596px), 606px);
   }
   /* "Waiting for exit" fits on one line, with 1% from the first and the last column. */
   .alerts col:first-child {
@@ -775,12 +1096,12 @@ code {
 
 /* --- Narrow screens --- */
 
-@media (max-width: 1340px) {
+@media (max-width: 1240px) {
   .band .wide {
     grid-template: 'title tools' auto 'clocks clocks' auto / 1fr auto;
   }
   .clocks {
-    column-gap: 56px;
+    column-gap: 40px;
   }
 }
 
@@ -788,18 +1109,13 @@ code {
   .results {
     grid-template-columns: minmax(0, 1fr);
   }
-  .results .panel {
-    min-height: 150px;
+  .results .side {
+    position: static;
+    height: auto;
   }
   /* Room below an open report. The page can then scroll to it before its text has arrived. */
   .results:has(.subject) {
     grid-template-rows: auto minmax(100vh, auto);
-  }
-}
-
-@media (max-width: 1000px) {
-  .session {
-    margin-left: 0;
   }
 }
 
@@ -811,14 +1127,6 @@ code {
 }
 
 @media (max-width: 820px) {
-  .counts {
-    grid-template-columns: 1fr 1fr;
-    row-gap: 16px;
-  }
-  .counts > div:nth-child(odd) {
-    border-left: 0;
-  }
-
   /* No room for twelve columns: every alert becomes a block of three lines. */
   .alerts,
   .alerts thead,
@@ -876,9 +1184,30 @@ code {
     display: block;
     margin-left: 0;
   }
-  .panel:not(.counts),
-  .counts > div {
+  .panel,
+  .results .panel {
     padding-inline: 12px;
+  }
+  .results .side {
+    padding-inline: 0;
+  }
+  .counts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+  .symbols label {
+    grid-template: 'code change' auto 'last last' auto 'volumes volumes' auto 'balance balance' 4px / auto 1fr;
+    gap: 3px 8px;
+  }
+  .symbols .change {
+    justify-self: end;
+  }
+  .symbols .volumes {
+    grid-area: volumes;
+  }
+  .plot {
+    height: 300px;
   }
   .control button {
     width: 100%;

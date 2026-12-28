@@ -70,7 +70,7 @@ export function ReplayControl({ replay, live, t }: Props) {
   }
 
   return (
-    <form className="panel control" onSubmit={submit} noValidate>
+    <form className="control" onSubmit={submit} noValidate>
       <div className="status" data-status={replay?.status} ref={status} tabIndex={-1}>
         <p className="name">{replay ? t.status[replay.status] : '–'}</p>
         {reason && <p>{reason}</p>}
