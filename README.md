@@ -103,6 +103,10 @@ The links explain every step. If something fails, see
 | `gemini-3.5-flash-lite` | 6, 7, 2, 5, 7, 7, 6, 7, 7, 7 and 7. In the run with 2, five of eight requests failed with HTTP 503 |
 | `granite4:3b`           | 3, 1, 2 and 3                                                                                      |
 
+The bot sent this message for the alert at 09:15:10, the same alert as in the example above:
+
+<img src="assets/telegram.png" width="360" alt="Telegram message from the bot: 2330 BUY, Large print, 1,500 shares, last price 1,055 TWD, notional 1,582,500 TWD, 2026-12-23 09:15:10 TST, 08:15:10 ICT, the alert ID, and the note Simulated data, Not trading advice">
+
 ## Tests
 
 Do the setup [without Docker](GUIDE.md#run-without-docker) first. On Linux and Mac, use
