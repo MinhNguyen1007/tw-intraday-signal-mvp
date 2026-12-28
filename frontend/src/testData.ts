@@ -229,7 +229,7 @@ export const SUMMARY: Summary = {
   ...{ alerts: 7, buy_alerts: 5, sell_alerts: 2, unknown_alerts: 0 },
   ...{ trades: 5, gains: 0, losses: 5, even: 0 },
   ...{ average_gross_pct: -0.6398, average_net_pct: -1.2063, average_cost_pct: -0.5664 },
-  ...{ reports: 7, verified_reports: 0 },
+  ...{ reports: 7, verified_reports: 0, reports_without_llm: 7 },
 }
 
 /** Right after a replay was started. */
@@ -237,5 +237,5 @@ export const NO_SUMMARY: Summary = {
   ...{ alerts: 0, buy_alerts: 0, sell_alerts: 0, unknown_alerts: 0 },
   ...{ trades: 0, gains: 0, losses: 0, even: 0 },
   ...{ average_gross_pct: null, average_net_pct: null, average_cost_pct: null },
-  ...{ reports: 0, verified_reports: 0 },
+  ...{ reports: 0, verified_reports: 0, reports_without_llm: 0 },
 }

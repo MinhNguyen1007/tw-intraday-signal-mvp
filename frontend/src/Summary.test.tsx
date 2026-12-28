@@ -8,6 +8,7 @@ import { Feed } from './feed.ts'
 import type { Scene } from './scene.ts'
 import css from './style.css?raw'
 import { MARKET, NO_SUMMARY, SAMPLE_DAY, SUMMARY, alertWith, answerFor } from './testData.ts'
+import { TEXTS } from './texts.ts'
 
 // The first tab: the whole day at a glance, and when it opens by itself.
 
@@ -106,7 +107,7 @@ test('glance1: the sample day', async () => {
     'Alerts 7 5 buy · 2 sell',
     'Profitable trades 0 / 5',
     'Average net -1.2063%',
-    'VERIFIED reports 0 / 7',
+    'VERIFIED reports 0 / 7 AI not configured',
   ])
   expect(sums()).toEqual(['Price change (average gross) -0.6398%', 'Costs (net minus gross) -0.5664%'])
 })
@@ -159,9 +160,33 @@ test('glance7: in Vietnamese', async () => {
     'Alert 7 5 mua · 2 bán',
     'Giao dịch có lãi 0 / 5',
     'Net trung bình -1.2063%',
-    'Báo cáo VERIFIED 0 / 7',
+    'Báo cáo VERIFIED 0 / 7 Chưa cấu hình AI',
   ])
   expect(sums()).toEqual(['Biến động giá (gross trung bình) -0.6398%', 'Chi phí (net trừ gross) -0.5664%'])
+})
+
+test('noai1: no report is VERIFIED because no AI is set up, and it says so in the words of the report', async () => {
+  await open()
+  for (const language of ['en', 'vi'] as const) {
+    await click(find(`button[lang="${language}"]`))
+    expect(tiles()[3]).toMatch(new RegExp(` 0 / 7 ${TEXTS[language].fallbackReasons.NO_PROVIDER}$`))
+  }
+})
+
+test.each([
+  ['an AI whose reports all failed the check', { reports_without_llm: 0 }, '0 / 7'],
+  ['one failure among templates without AI', { reports_without_llm: 6 }, '0 / 7'],
+  ['an AI that was set up later', { reports_without_llm: 3, verified_reports: 4 }, '4 / 7'],
+  ['no report yet', { reports: 0, reports_without_llm: 0 }, '–'],
+])('noai2: %s is not explained away', async (_, counts, shown) => {
+  await open(FINISHED, SAMPLE_DAY, { ...SUMMARY, ...counts })
+  expect(tiles()[3]).toBe(`VERIFIED reports ${shown}`)
+})
+
+test('noai3: it is there from the first report on, not only at the end', async () => {
+  await open(RUNNING, [], NO_SUMMARY)
+  await send('alert', SAMPLE_DAY[0]!, { summary: { ...NO_SUMMARY, alerts: 1, reports: 1, reports_without_llm: 1 } })
+  expect(tiles()[3]).toBe('VERIFIED reports 0 / 1 AI not configured')
 })
 
 // --- Gains and losses have no color ----------------------------------------

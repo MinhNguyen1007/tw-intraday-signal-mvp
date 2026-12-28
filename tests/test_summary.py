@@ -14,7 +14,7 @@ import pytest
 
 from app.summary import summarize
 from test_api import SEVEN_ALERTS
-from test_live import Browser, FakeLLM
+from test_live import Browser, FakeLLM, wrong_answer
 
 # pytest finds these fixtures by their names in this file.
 from test_api import config_file, data_dir, db_file, log_file, running, server  # noqa: F401
@@ -108,7 +108,8 @@ def test_avg1_the_sample_day(server):
         "average_net_pct": -1.2063,
         "average_cost_pct": -0.5664,
         "reports": 7,
-        "verified_reports": 0,  # without an LLM every report is the template
+        "verified_reports": 0,
+        "reports_without_llm": 7,  # no LLM is set up, so every report is the template
     }
 
 
@@ -191,6 +192,25 @@ def test_count5_reports_that_passed_the_check(running):
         assert (summary["verified_reports"], summary["reports"]) == (7, 7)
 
 
+def test_count6_templates_because_no_llm_is_set_up():
+    """Any other reason is a real failure, and must not look like a missing setting."""
+    reasons = ("NO_PROVIDER", "NO_API_KEY", "VERIFICATION_FAILED", "LLM_TIMEOUT", "LLM_ERROR")
+    reports = [{"verification_status": "FALLBACK", "fallback_reason": why} for why in reasons]
+    reports.append({"verification_status": "VERIFIED", "fallback_reason": None})
+    summary = summarize([], reports)
+    assert (summary["reports"], summary["verified_reports"]) == (6, 1)
+    assert summary["reports_without_llm"] == 1
+
+
+def test_count7_an_llm_whose_reports_all_fail_the_check_is_set_up(running):
+    with running(llm=FakeLLM(answer=wrong_answer).llm) as server:
+        server.start()
+        server.finish()
+        summary = get(server)["summary"]
+    assert (summary["reports"], summary["verified_reports"]) == (7, 0)
+    assert summary["reports_without_llm"] == 0
+
+
 # --- Nothing of the future ------------------------------------------------
 
 
@@ -225,6 +245,7 @@ def test_future1_only_trades_that_are_sold_by_now(server):
         "average_cost_pct": -0.5651,
         "reports": 4,  # of the two sold trades and the two sell alerts
         "verified_reports": 0,
+        "reports_without_llm": 4,
     }
 
 

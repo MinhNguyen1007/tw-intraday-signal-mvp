@@ -42,7 +42,9 @@ export function SummaryPanel({ summary, alerts, status, selected, onSelect, hidd
         <Tile
           label={<Note text={t.verifiedNote}>{t.verifiedReports}</Note>}
           value={summary && share(summary.verified_reports, summary.reports)}
-        />
+        >
+          {summary && isWithoutAI(summary) && t.fallbackReasons.NO_PROVIDER}
+        </Tile>
       </dl>
 
       <h3>
@@ -129,6 +131,10 @@ function sides({ buy_alerts, sell_alerts, unknown_alerts }: Summary, t: Texts): 
     .map(([count, name]) => `${formatCount(count as number)} ${name}`)
     .join(' · ')
 }
+
+/** Whether all reports so far are templates because no AI is set up. If a single one has failed for
+ *  another reason, this must not hide it. */
+const isWithoutAI = (summary: Summary) => summary.reports > 0 && summary.reports_without_llm === summary.reports
 
 /** 0 / 5. Out of nothing there is no share. */
 const share = (part: number, all: number) => (all === 0 ? null : `${formatCount(part)} / ${formatCount(all)}`)

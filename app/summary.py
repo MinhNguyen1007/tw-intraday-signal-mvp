@@ -10,7 +10,7 @@ from functools import lru_cache
 
 from app.engine import CLOSED, json_number, trade_returns
 from app.models import Config
-from app.report import VERIFIED
+from app.report import NO_PROVIDER, VERIFIED
 
 
 def summarize(alerts: Sequence[dict], reports: Iterable[dict]) -> dict:
@@ -23,7 +23,9 @@ def summarize(alerts: Sequence[dict], reports: Iterable[dict]) -> dict:
     # As the page shows them: what stands there as 0.0000% neither made nor lost money.
     shown = [round(net, 4) for _, net in trades]
     gross, net = (_average(column) for column in zip(*trades)) if trades else (None, None)
+    reports = list(reports)
     verdicts = [report["verification_status"] for report in reports]
+    reasons = [report.get("fallback_reason") for report in reports]
     return {
         "alerts": len(alerts),
         "buy_alerts": sides["BUY_AGGRESSIVE"],
@@ -38,6 +40,8 @@ def summarize(alerts: Sequence[dict], reports: Iterable[dict]) -> dict:
         "average_cost_pct": _rounded(net - gross) if trades else None,
         "reports": len(verdicts),
         "verified_reports": verdicts.count(VERIFIED),
+        # Templates because no LLM is set up. A template for any other reason is a failure.
+        "reports_without_llm": reasons.count(NO_PROVIDER),
     }
 
 

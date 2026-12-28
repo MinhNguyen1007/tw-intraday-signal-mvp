@@ -125,6 +125,7 @@ export interface Summary {
   average_cost_pct: number | null
   reports: number // finished ones
   verified_reports: number
+  reports_without_llm: number // templates, because no LLM is set up
 }
 
 /** One message of /ws/alerts. The seq grows with every change on the server. The summary is only
@@ -262,7 +263,8 @@ function isSummary(data: unknown): data is Summary {
     isNumberOrNull(data.average_net_pct) &&
     isNumberOrNull(data.average_cost_pct) &&
     isCount(data.reports) &&
-    isCount(data.verified_reports)
+    isCount(data.verified_reports) &&
+    isCount(data.reports_without_llm)
   )
 }
 
