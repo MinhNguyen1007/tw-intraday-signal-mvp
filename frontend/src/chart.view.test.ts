@@ -17,6 +17,16 @@ interface Layer {
   priceAxisViews: () => { visible: () => boolean; text: () => string; coordinate: () => number }[]
 }
 type View_ = { renderer: () => { draw: (target: object) => void } }
+type Range = { priceRange: { minValue: number; maxValue: number } | null }
+interface SeriesOptions {
+  lastValueVisible?: boolean
+  priceFormat?: { tickmarksFormatter?: (values: number[]) => string[] }
+  autoscaleInfoProvider?: (original: () => Range | null) => Range | null
+}
+interface Scale {
+  scaleMargins?: { top: number; bottom: number }
+  tickMarkDensity?: number
+}
 type Point = { time: number; value?: number; open?: number }
 
 const { library, WIDTH, HEIGHT } = vi.hoisted(() => ({
@@ -25,17 +35,19 @@ const { library, WIDTH, HEIGHT } = vi.hoisted(() => ({
     data: [] as unknown[][], // what each series was given
     range: { from: 0, to: 0 },
     click: (_: object) => {},
-    options: [] as { lastValueVisible?: boolean }[], // of each series
+    options: [] as SeriesOptions[], // of each series
+    scales: [] as Scale[], // the one of each series
+    heights: [200, 200], // of the two panes
     cleared: 0, // how often the lines under the finger were taken away
   },
   WIDTH: 808, // 800, and 8 that stay free after the last candle
   HEIGHT: 200,
 }))
 vi.mock('lightweight-charts', () => {
-  const scale = { applyOptions: () => {} }
   const series = (_: unknown, options: object) => {
     library.options.push(options)
     const index = library.data.push([]) - 1
+    const scale = { applyOptions: (next: Scale) => (library.scales[index] = { ...library.scales[index], ...next }) }
     return {
       setData: (data: unknown[]) => (library.data[index] = data),
       priceScale: () => scale,
@@ -46,7 +58,7 @@ vi.mock('lightweight-charts', () => {
       },
     }
   }
-  const pane = { getHeight: () => HEIGHT, setStretchFactor: () => {} }
+  const panes = [0, 1].map((i) => ({ getHeight: () => library.heights[i], setStretchFactor: () => {} }))
   const timeScale = {
     logicalToCoordinate: (index: number) => {
       const { from, to } = library.range
@@ -61,7 +73,7 @@ vi.mock('lightweight-charts', () => {
     ...{ CandlestickSeries: 1, HistogramSeries: 2, ColorType: {}, CrosshairMode: {}, LineStyle: {} },
     createChart: () => ({
       addSeries: series,
-      panes: () => [pane, pane],
+      panes: () => panes,
       timeScale: () => timeScale,
       applyOptions: () => {},
       subscribeClick: (listener: (event: object) => void) => (library.click = listener),
@@ -80,6 +92,8 @@ beforeEach(() => {
   library.layers = []
   library.data = []
   library.options = []
+  library.scales = []
+  library.heights = [HEIGHT, HEIGHT]
   library.cleared = 0
   onPick.mockClear()
   document.body.innerHTML = '<div></div>'
@@ -283,6 +297,34 @@ test('tag2: a newest price far above or below the part in sight has no tag', () 
     return (library.layers[0] as Layer).priceAxisViews().filter((tag) => tag.visible()).length
   }
   expect([1050, 1101, 999].map(priced)).toEqual([1, 0, 0])
+})
+
+/** What the library is to write at these prices, one after the other. */
+const figuresAt = (prices: number[]) => library.options[0]!.priceFormat!.tickmarksFormatter!(prices)
+const showLast = (last: number) => {
+  const market = { ...MARKET, symbols: [symbolWith('2330', [candle('09:00', [1050, 1050, 1050, last])])] }
+  chart.show(sceneOf(market, market.symbols[0]!, [], null, null), view(0, 270))
+}
+
+test('tag3: a price that the tag would cover is left out, and all others stay', () => {
+  // The tag is 17 pixels high and a figure 12, so 8.5 + 6 = 14.5 from middle to middle is too
+  // close. A price is 2 pixels: 1070 stands at 60, 1077 at 46 and 1078 at 44.
+  showLast(1070)
+  expect(figuresAt([1060, 1062, 1063, 1070, 1077, 1078, 1080])).toEqual(['1,060', '1,062', '', '', '', '1,078', '1,080'])
+  showLast(1055) // the next price, so others are free
+  expect(figuresAt([1050, 1055, 1060, 1070, 1077])).toEqual(['', '', '', '1,070', '1,077'])
+})
+
+test('tag4: at the edge the tag moves inwards, and what counts is where it is then', () => {
+  // 1099 stands at 2, but the library draws the whole tag, so its middle is at 8.5.
+  // 1089 stands at 22 and is 13.5 away, 1088 stands at 24 and is 15.5 away.
+  showLast(1099)
+  expect(figuresAt([1089, 1088])).toEqual(['', '1,088'])
+})
+
+test('tag5: without a tag no price is left out', () => {
+  showLast(1101) // above the pane, see tag2
+  expect(figuresAt([1100, 1095])).toEqual(['1,100', '1,095'])
 })
 
 test('finger1: another alert or symbol ends what a finger has left on the chart', () => {

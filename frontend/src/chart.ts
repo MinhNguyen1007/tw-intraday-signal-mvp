@@ -63,6 +63,8 @@ const REACH = 12 // so many pixels beside a mark still count as a click on it
 const LABEL_WIDTH = 46 // of a time below the chart, with some air
 const MARK_LANE = 23 // pixels above and below the candles, for the ring of an open alert
 const TIMES = [5, 15, 30, 60] // minutes from one time below the chart to the next
+const LINE = 12 // the height of a figure, in pixels
+const TAG = 17 // and of the tag with the newest price
 
 export function createPriceChart(container: HTMLElement, handlers: ChartHandlers): PriceChart {
   const color = colorsOf(container)
@@ -75,7 +77,7 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
       background: { type: ColorType.Solid, color: 'transparent' },
       textColor: color.soft,
       fontFamily: FONT,
-      fontSize: 12,
+      fontSize: LINE,
       panes: { enableResize: false, separatorColor: color.line },
     },
     grid: { vertLines: { visible: false }, horzLines: { color: color.grid } },
@@ -96,7 +98,9 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
     },
   })
 
-  const price = chart.addSeries(CandlestickSeries, {
+  // The axis also asks for places between two prices, with all their digits.
+  const priceText = (p: number) => formatPrice(Number(p.toFixed(2)))
+  const price: ISeriesApi<'Candlestick'> = chart.addSeries(CandlestickSeries, {
     upColor: color.up,
     downColor: color.down,
     borderColor: color.candle,
@@ -105,8 +109,13 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
     wickColor: color.candle,
     priceLineColor: color.soft,
     lastValueVisible: false, // it would be the last price in sight, see `tag`
-    // The axis also asks for places between two prices, with all their digits.
-    priceFormat: { type: 'custom', formatter: (p: number) => formatPrice(Number(p.toFixed(2))), minMove: 0.01 },
+    priceFormat: {
+      type: 'custom',
+      formatter: priceText,
+      // The tag would cover half of a figure next to it, and that would read as another price.
+      tickmarksFormatter: (prices: number[]) => prices.map((each) => (isBelowTag(each) ? '' : priceText(each))),
+      minMove: 0.01,
+    },
   })
   // Three columns in one: the whole one is grey, and lower ones stand in front of it. So the
   // grey part that can be seen is the unknown side, the orange one sell and the blue one buy.
@@ -345,6 +354,12 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
     textColor: () => '#ffffff',
     backColor: () => color.soft,
     visible: () => tag.price() !== null && tag.coordinate() >= 0 && tag.coordinate() <= pricePane!.getHeight(),
+  }
+  const isBelowTag = (value: number) => {
+    if (!tag.visible()) return false
+    // At the edge of the pane the library moves it inwards until all of it can be seen.
+    const middle = clamp(tag.coordinate(), TAG / 2, pricePane!.getHeight() - TAG / 2)
+    return Math.abs(yOf(value) - middle) < (TAG + LINE) / 2 + 0.5
   }
   const onPrice = new Layer({
     ...{ back: [drawGrid, drawHighlights], front: [drawAlerts], axis: drawAxis, pick: pickAlert, tag },
