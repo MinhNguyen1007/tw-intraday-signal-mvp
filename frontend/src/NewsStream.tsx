@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { formatClock } from './format.ts'
 import type { News } from './messages.ts'
+import { NewestFirst } from './NewestFirst.tsx'
+import { SymbolFilter } from './SymbolFilter.tsx'
 import type { Texts } from './texts.ts'
 
 interface Props {
   news: readonly News[] // oldest first
   symbol: string | null // the one on the chart
-  open: string | null // the id of the news whose text is shown
+  open: { id: string } | null // the news whose text is shown. A new object for every click.
   cited: readonly string[] // what the open report cites
-  onOpen: (news: News | null) => void
+  onOpen: (news: News | null) => void // has to be the same function every time
   t: Texts
 }
 
@@ -23,44 +25,65 @@ export function NewsStream({ news, symbol, open, cited, onOpen, t }: Props) {
   const shown = news.filter((item) => !onlySymbol || item.symbol === symbol).toReversed()
   return (
     <>
-      <fieldset className="filter" aria-label={t.newsAbout}>
-        {[false, true].map((only) => (
-          <label key={String(only)}>
-            <input
-              type="radio"
-              name="news"
-              value={only ? 'symbol' : 'all'}
-              checked={onlySymbol === only}
-              onChange={() => setOnlySymbol(only)}
-            />
-            <span>{only ? (symbol ?? '–') : t.allNews}</span>
-          </label>
-        ))}
-      </fieldset>
+      <SymbolFilter
+        name="news"
+        label={t.newsAbout}
+        symbol={symbol}
+        only={onlySymbol}
+        onChange={setOnlySymbol}
+        t={t}
+      />
       {shown.length === 0 && <p className="empty">{t.noNews}</p>}
-      <ol ref={list}>
-        {shown.map((item) => (
-          <li key={item.id} className={item.id === open ? 'open' : undefined}>
-            <p className="meta">
-              <span>{formatClock(item.timestamp_tst, 'TST')} TST</span> <strong>{item.symbol}</strong>{' '}
-              <code>{item.id}</code>
-              {cited.includes(item.id) && <span className="cited">{t.citedHere}</span>}
-            </p>
-            <button
-              type="button"
-              aria-expanded={item.id === open}
-              lang={languageOf(item.headline)}
-              onClick={() => onOpen(item.id === open ? null : item)}
-            >
-              {item.headline}
-            </button>
-            {item.id === open && <p lang={languageOf(item.body)}>{item.body}</p>}
-          </li>
-        ))}
-      </ol>
+      <NewestFirst ids={shown.map((item) => item.id)} list={onlySymbol ? `${symbol}` : ''} reveal={open} t={t}>
+        {(limit) => (
+          <ol ref={list}>
+            {shown.map((item, i) => (
+              <Item
+                key={item.id}
+                item={item}
+                more={i >= limit}
+                open={item.id === open?.id}
+                cited={cited.includes(item.id)}
+                onOpen={onOpen}
+                t={t}
+              />
+            ))}
+          </ol>
+        )}
+      </NewestFirst>
     </>
   )
 }
+
+/** Drawn again only if something in it has changed: there may be hundreds. */
+const Item = memo(function Item(props: {
+  item: News
+  more: boolean
+  open: boolean
+  cited: boolean
+  onOpen: Props['onOpen']
+  t: Texts
+}) {
+  const { item, more, open, cited, onOpen, t } = props
+  return (
+    <li className={open ? 'open' : undefined} data-id={item.id} data-more={more || undefined}>
+      <p className="meta">
+        <span>{formatClock(item.timestamp_tst, 'TST')} TST</span> <strong>{item.symbol}</strong>{' '}
+        <code>{item.id}</code>
+        {cited && <span className="cited">{t.citedHere}</span>}
+      </p>
+      <button
+        type="button"
+        aria-expanded={open}
+        lang={languageOf(item.headline)}
+        onClick={() => onOpen(open ? null : item)}
+      >
+        {item.headline}
+      </button>
+      {open && <p lang={languageOf(item.body)}>{item.body}</p>}
+    </li>
+  )
+})
 
 /** News is in English or in Traditional Chinese, which has its own letter forms. */
 export function languageOf(text: string): string {

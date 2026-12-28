@@ -20,18 +20,22 @@ import {
   createChart,
 } from 'lightweight-charts'
 import { formatCount, formatPeriod, formatPrice } from './format.ts'
+import { listenTo } from './gestures.ts'
 import {
   type AlertMark,
   type Box,
+  FAR,
   type Scene,
   apart,
   axisLabels,
   candleAt,
   clamp,
+  dayOf,
   freeSpot,
   positionOf,
   slotsOf,
 } from './scene.ts'
+import { type View, minuteAt, minutesOf, rangeOf, whole } from './view.ts'
 
 export interface Picked {
   kind: 'alert' | 'news'
@@ -41,10 +45,14 @@ export interface Picked {
 export interface ChartHandlers {
   onHover: (candleTime: string | null) => void // null: the mouse is not on a candle
   onPick: (mark: Picked) => void
+  // The chart moves nothing by itself. Whoever has made it answers with the next view.
+  onZoom: (factor: number, minute: number) => void // around this minute of the session
+  onMove: (minutes: number) => void // to what is later, or if below 0 to what is earlier
 }
 
 export interface PriceChart {
-  show: (scene: Scene) => void
+  /** view: the part of the session that is in sight. Without one it is all of it. */
+  show: (scene: Scene, view?: View | null) => void
   remove: () => void
 }
 
@@ -53,14 +61,13 @@ const NEWS_LANE = 17 // pixels between the volume and the time axis
 const REACH = 12 // so many pixels beside a mark still count as a click on it
 const LABEL_WIDTH = 46 // of a time below the chart, with some air
 const MARK_LANE = 23 // pixels above and below the candles, for the ring of an open alert
-const EDGE = 8 // pixels after the last candle, or a sale at the end would be half hidden
+const TIMES = [5, 15, 30, 60] // minutes from one time below the chart to the next
 
 export function createPriceChart(container: HTMLElement, handlers: ChartHandlers): PriceChart {
   const color = colorsOf(container)
   const chart = createChart(container, {
     autoSize: true,
-    // The whole session is always in sight, so there is nothing to scroll to. The wheel and the
-    // finger move the page.
+    // See gestures.ts. The library would also go to where there is no session.
     handleScroll: false,
     handleScale: false,
     layout: {
@@ -117,11 +124,20 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
       1, // the second pane, below the candles
     ),
   ) as [ISeriesApi<'Histogram'>, ISeriesApi<'Histogram'>, ISeriesApi<'Histogram'>]
+  // The library wants a candle with data in sight, and moves the view until there is one. Before
+  // the end of the session that would not always be the view that was asked for. So there is a
+  // series that nobody sees, with a zero in every period.
+  const everyPeriod = chart.addSeries(
+    HistogramSeries,
+    { visible: false, lastValueVisible: false, priceLineVisible: false },
+    1,
+  )
   const [pricePane, volumePane] = chart.panes()
   pricePane!.setStretchFactor(3)
   volumePane!.setStretchFactor(1)
 
   let scene: Scene | null = null
+  let view: View = { from: 0, to: 0 }
   let pointer: { position: number; text: string } | null = null // the period that the mouse is on
   let pointedAlert: string | null = null // the id of the alert that the mouse is on
   // The library answers for whole candles only, so what lies between them is measured from two.
@@ -130,14 +146,22 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
     return first! + position * (second! - first!)
   }
   const yOf = (value: number) => price.priceToCoordinate(value) ?? 0
+  const inSight = (position: number) => {
+    const minute = (position + 0.5) * (scene?.session.candle_minutes ?? 0)
+    return view.from <= minute && minute <= view.to
+  }
 
-  // --- What the library does not draw: half hours, marks, highlights ---
+  // --- What the library does not draw: times, marks, highlights ---
 
   const labels = (width: number) => {
     if (!scene) return []
-    const halfHours = axisLabels(scene.session, 30)
-    return halfHours.length * LABEL_WIDTH <= width ? halfHours : axisLabels(scene.session, 60)
+    const count = (every: number) => (view.to - view.from) / every + 1
+    const every = TIMES.find((each) => count(each) * LABEL_WIDTH <= width) ?? TIMES.at(-1)!
+    return axisLabels(scene.session, every).filter(({ position }) => inSight(position))
   }
+  /** What is chosen, as far as it is in sight. */
+  const openMarks = () =>
+    [...(scene?.news ?? []), ...(scene?.alerts ?? [])].filter((mark) => mark.open && inSight(mark.position))
 
   const drawGrid: Draw = (canvas, { width, height }) => {
     canvas.strokeStyle = color.grid
@@ -146,8 +170,7 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
 
   const drawHighlights: Draw = (canvas, { height }) => {
     canvas.setLineDash([4, 3])
-    for (const mark of [...(scene?.news ?? []), ...(scene?.alerts ?? [])]) {
-      if (!mark.open) continue
+    for (const mark of openMarks()) {
       canvas.strokeStyle = 'side' in mark ? color.accent : color.ink
       line(canvas, xOf(mark.position), 0, xOf(mark.position), height)
     }
@@ -163,7 +186,7 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
       const left = clamp(xOf(position) - size / 2, 0, width - size)
       return { left, right: left + size, top: middle - 9, bottom: middle + 9 }
     }
-    const open = [...(scene?.news ?? []), ...(scene?.alerts ?? [])].filter((mark) => mark.open)
+    const open = openMarks()
     const boxes = apart(open.map((mark) => place(mark.position, mark.clock, 6)), width)
     // The library writes the period under the mouse. Half a time next to it would be a wrong one.
     const taken = pointer ? [place(pointer.position, pointer.text, 10)] : []
@@ -201,7 +224,9 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
     ])
   const newsSpots = (height: number): (Spot & { open: boolean })[] =>
     (scene?.news ?? []).map(({ id, position, open }) => {
-      return { kind: 'news', id, position, open, x: Math.max(xOf(position), 6), y: height - NEWS_LANE / 2 }
+      // What came before the session stands where it begins, but not half hidden.
+      const x = Math.max(xOf(position), xOf(-0.5) + 6)
+      return { kind: 'news', id, position, open, x, y: height - NEWS_LANE / 2 }
     })
 
   /** All trades are there, but only the open one and the one under the mouse stand out. */
@@ -245,6 +270,12 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
 
   /** The net return of the trades that stand out, where it covers no mark and no candle. */
   const drawLabels = (canvas: CanvasRenderingContext2D, size: { width: number; height: number }, marks: AlertMark[]) => {
+    const labelled = marks.filter(
+      ({ id, position, net, exit, open }) =>
+        // Its trade is at least partly in sight.
+        net && exit && (open || id === pointedAlert) && xOf(position) <= size.width && xOf(exit.position) >= 0,
+    )
+    if (labelled.length === 0) return // most of the time, and what follows is slow
     const around = (x: number, y: number, by: number) => ({ left: x - by, right: x + by, top: y - by, bottom: y + by })
     const taken = [
       ...alertSpots(marks).map(({ x, y }) => around(x, y, 9)),
@@ -262,11 +293,11 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
     })
     canvas.font = `600 12px ${FONT}`
     canvas.textBaseline = 'middle'
-    for (const { id, net, exit, open } of marks.toReversed()) {
-      if (!net || !exit || !(open || id === pointedAlert)) continue
-      const width = canvas.measureText(net).width + 10
-      const point = { x: xOf(exit.position), y: yOf(exit.price) }
-      const spot = freeSpot(point, { width, height: 18 }, size, taken, candles)
+    for (const { net, exit, open } of labelled.toReversed()) {
+      const width = canvas.measureText(net!).width + 10
+      const point = { x: Math.min(xOf(exit!.position), size.width), y: yOf(exit!.price) }
+      const near = (other: Box) => other.right > point.x - FAR - width && other.left < point.x + FAR + width
+      const spot = freeSpot(point, { width, height: 18 }, size, taken.filter(near), candles.filter(near))
       taken.push(spot)
       box(canvas, spot.left, spot.top, width, 18, 4)
       canvas.fillStyle = '#ffffff'
@@ -274,7 +305,7 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
       canvas.strokeStyle = open ? color.accent : color.ink
       canvas.stroke()
       canvas.fillStyle = color.ink
-      canvas.fillText(net, spot.left + 5, spot.top + 9.5)
+      canvas.fillText(net!, spot.left + 5, spot.top + 9.5)
     }
   }
 
@@ -349,10 +380,9 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
   })
   const fit = () => {
     if (!scene) return
-    const count = slotsOf(scene.session).length
-    const candleWidth = (chart.timeScale().width() - EDGE) / count
-    if (candleWidth <= 0) return // not on the screen yet
-    chart.timeScale().setVisibleLogicalRange({ from: 0, to: count - 1 + EDGE / candleWidth })
+    const range = rangeOf(view, scene.session.candle_minutes, chart.timeScale().width())
+    if (!range) return
+    chart.timeScale().setVisibleLogicalRange(range)
     const lane = MARK_LANE / pricePane!.getHeight()
     if (lane < 0.4) price.priceScale().applyOptions({ scaleMargins: { top: lane, bottom: lane } })
     const height = volumePane!.getHeight()
@@ -364,19 +394,27 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
     }
   }
   chart.timeScale().subscribeSizeChange(fit)
+  const stopListening = listenTo(container, {
+    onZoom: (factor, x) => handlers.onZoom(factor, minuteAt(x, view, chart.timeScale().width())),
+    onMove: (pixels) => handlers.onMove(-minutesOf(pixels, view, chart.timeScale().width())),
+  })
 
   return {
-    show: (next) => {
-      const before = scene
+    show: (next, nextView) => {
+      const before = { scene, view }
       scene = next
-      if (before?.candles !== next.candles) {
-        showCandles(next)
-        fit() // the library would follow the last candle to the right edge
-      }
+      view = nextView ?? whole(dayOf(next))
+      const newCandles = before.scene?.candles !== next.candles
+      if (newCandles) showCandles(next)
+      // With new candles too, or the library would follow the last one to the right edge.
+      if (newCandles || before.view.from !== view.from || before.view.to !== view.to) fit()
       onPrice.redraw()
       onVolume.redraw()
     },
-    remove: () => chart.remove(),
+    remove: () => {
+      stopListening()
+      chart.remove()
+    },
   }
 
   function showCandles({ session, candles }: Scene) {
@@ -393,6 +431,7 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
     total.setData(columns((c) => c.volume))
     buyAndSell.setData(columns((c) => c.buy_volume + c.sell_volume))
     buy.setData(columns((c) => c.buy_volume))
+    everyPeriod.setData(slots.map(({ time }) => ({ time, value: 0 })))
     chart.applyOptions({ localization: { timeFormatter: periodOf(session.candle_minutes) } })
   }
 }

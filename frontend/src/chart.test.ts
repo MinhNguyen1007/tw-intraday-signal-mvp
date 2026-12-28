@@ -64,7 +64,7 @@ beforeEach(() => {
   document.body.innerHTML = '<div></div>'
   const place = document.querySelector('div')!
   for (const name of NAMES) place.style.setProperty(`--${name}`, name)
-  chart = createPriceChart(place, { onHover, onPick })
+  chart = createPriceChart(place, { onHover, onPick, onZoom: () => {}, onMove: () => {} })
 })
 
 /** Draws the pane of the prices and says what is on it. */

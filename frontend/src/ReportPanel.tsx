@@ -37,12 +37,13 @@ export function ReportPanel({ alert, report, onTryAgain, hidden, language }: Pro
       hidden={hidden}
       ref={panel}
     >
-      <h2>{t.report}</h2>
-      <p className="label" lang="en">
-        {typeof report === 'object' ? report.label : LABEL}
-      </p>
-      {alert ? (
-        <>
+      {/* It stays in sight while the report below it scrolls. */}
+      <header className="report-head">
+        <h2>{t.report}</h2>
+        <p className="label" lang="en">
+          {typeof report === 'object' ? report.label : LABEL}
+        </p>
+        {alert && (
           <p className="subject">
             <strong>
               {alert.symbol} {SIDES[alert.side]}
@@ -51,6 +52,13 @@ export function ReportPanel({ alert, report, onTryAgain, hidden, language }: Pro
             <br />
             <Times time={alert.timestamp_tst} />
           </p>
+        )}
+        <div aria-live="polite">
+          {alert?.report_status === 'DONE' && typeof report === 'object' && <Verdict report={report} t={t} />}
+        </div>
+      </header>
+      {alert ? (
+        <>
           <Delivery alert={alert} t={t} />
           <div aria-live="polite">
             {alert.report_status !== 'DONE' ? (
@@ -129,8 +137,6 @@ function Content(props: { report: Report; alertId: string; language: Language })
 
   return (
     <>
-      <Verdict report={report} t={t} />
-
       <ol className="claims" lang="en">
         {report.claims.map((claim, i) => (
           <li key={i}>

@@ -5,6 +5,7 @@
 
 import { formatClock, formatPercent } from './format.ts'
 import type { Alert, Candle, Market, MarketSymbol } from './messages.ts'
+import type { Day } from './view.ts'
 
 /** The part of a Market that says how long the axis is. */
 export interface Session {
@@ -100,6 +101,19 @@ export function positionOf(time: string, session: Session): number {
   return Math.min(Math.max((Date.parse(time) - open) / length, 0), count) - 0.5
 }
 
+/** The same moment in minutes after the session has begun, see view.ts. */
+export const minuteOf = (time: string, session: Session): number =>
+  (positionOf(time, session) + 0.5) * session.candle_minutes
+
+/** What there is to see of a symbol that has traded. */
+export function dayOf({ session, candles }: Scene): Day {
+  const start = minuteOf(candles.at(-1)!.time_tst, session)
+  return {
+    length: periods(session).count * session.candle_minutes,
+    newest: { from: start, to: start + session.candle_minutes },
+  }
+}
+
 /** When every candle of the session begins, in the seconds since 1970 of the library. */
 export function slotsOf(session: Session): number[] {
   const { open, count, length } = periods(session)
@@ -137,7 +151,7 @@ export interface Box {
 }
 
 const STEP = 5 // pixels between two places that are tried for a label
-const FAR = 120 // and so far to each side of its point
+export const FAR = 120 // and so far to each side of its point
 
 /**
  * The place for a label that is nearest to its point and covers nothing. If there is none, it

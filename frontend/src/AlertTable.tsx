@@ -1,4 +1,4 @@
-import { Component, type ReactNode, createRef } from 'react'
+import { memo } from 'react'
 import { formatClock, formatCount, formatPercent, formatPrice } from './format.ts'
 import type { Alert } from './messages.ts'
 import { Note } from './Note.tsx'
@@ -21,12 +21,13 @@ interface Props {
   alerts: readonly Alert[] // from top to bottom
   selected: string | null // an alert_id
   arrived?: readonly string[] // the ids of those that are new
-  onSelect: (alertId: string) => void
+  limit?: number // so many rows are shown on a phone, see NewestFirst.tsx
+  onSelect: (alert: Alert) => void // has to be the same function every time
   t: Texts
 }
 
 /** One row for each alert. */
-export function AlertTable({ alerts, selected, arrived = [], onSelect, t }: Props) {
+export function AlertTable({ alerts, selected, arrived = [], limit = Infinity, onSelect, t }: Props) {
   return (
     <table className="alerts">
       <colgroup>
@@ -62,58 +63,39 @@ export function AlertTable({ alerts, selected, arrived = [], onSelect, t }: Prop
           <th scope="col">Telegram</th>
         </tr>
       </thead>
-      <Rows>
-        {alerts.map((alert) => (
+      <tbody>
+        {alerts.map((alert, i) => (
           <Row
             key={alert.alert_id}
             alert={alert}
             open={alert.alert_id === selected}
             isNew={arrived.includes(alert.alert_id)}
-            onOpen={() => onSelect(alert.alert_id)}
+            more={i >= limit}
+            onSelect={onSelect}
             t={t}
           />
         ))}
-      </Rows>
+      </tbody>
     </table>
   )
-}
-
-/**
- * New rows on top must not push away what somebody is reading, so the page is scrolled by as much
- * as they have moved it. Only a class can look at the page before React changes it. That is
- * needed because many browsers do a part of this by themselves, and then less is left to do.
- */
-class Rows extends Component<{ children: ReactNode }> {
-  body = createRef<HTMLTableSectionElement>()
-
-  override getSnapshotBeforeUpdate() {
-    const row = this.body.current!.firstElementChild!
-    return { row, top: row.getBoundingClientRect().top }
-  }
-  override componentDidUpdate(_props: unknown, _state: unknown, { row, top }: { row: Element; top: number }) {
-    const pushed = row.isConnected && row !== this.body.current!.firstElementChild
-    if (pushed && isReading(top)) window.scrollBy(0, row.getBoundingClientRect().top - top)
-  }
-  override render() {
-    return <tbody ref={this.body}>{this.props.children}</tbody>
-  }
-}
-
-/** Whether somebody has scrolled to the rows, or past them. They begin at `start` on the screen. */
-function isReading(start: number): boolean {
-  if (window.scrollY <= 0) return false
-  // On a laptop the first rows are in sight without scrolling, so whoever scrolls wants the
-  // others. On a phone the chart comes first, and it must not be pushed away either.
-  return start + window.scrollY < window.innerHeight || start < window.innerHeight / 2
 }
 
 /**
  * What the server does not know yet is a dash, because a zero would be a claim.
  *
  * A narrow screen has no room for columns. Each cell then shows its data-label instead.
+ *
+ * Drawn again only if something in it has changed: there may be hundreds.
  */
-function Row(props: { alert: Alert; open: boolean; isNew: boolean; onOpen: () => void; t: Texts }) {
-  const { alert, open, isNew, onOpen, t } = props
+const Row = memo(function Row(props: {
+  alert: Alert
+  open: boolean
+  isNew: boolean
+  more: boolean
+  onSelect: Props['onSelect']
+  t: Texts
+}) {
+  const { alert, open, isNew, more, onSelect, t } = props
   const { symbol, side, timestamp_tst: time, simulation, verification_status: verdict } = alert
   const { status, entry_price, exit_price, gross_return_pct, net_return_pct } = simulation
   const report = verdict ?? t.reportStatus[alert.report_status]
@@ -122,7 +104,12 @@ function Row(props: { alert: Alert; open: boolean; isNew: boolean; onOpen: () =>
   const longOnly = status === 'NOT_SIMULATED' ? t.longOnly : null
   return (
     // The button takes the keyboard. Its click arrives here as well, like any other in the row.
-    <tr className={open ? 'open' : isNew ? 'new' : undefined} onClick={onOpen}>
+    <tr
+      className={open ? 'open' : isNew ? 'new' : undefined}
+      data-id={alert.alert_id}
+      data-more={more || undefined}
+      onClick={() => onSelect(alert)}
+    >
       <td data-label="TST / ICT">
         {formatClock(time, 'TST')} <span className="ict">{formatClock(time, 'ICT')}</span>
       </td>
@@ -167,7 +154,7 @@ function Row(props: { alert: Alert; open: boolean; isNew: boolean; onOpen: () =>
       </td>
     </tr>
   )
-}
+})
 
 function Return(props: { label: string; percent: number | null; note: string | null }) {
   const { label, percent, note } = props

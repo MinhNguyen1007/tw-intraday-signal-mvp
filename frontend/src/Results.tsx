@@ -1,13 +1,15 @@
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTable } from './AlertTable.tsx'
 import type { Picked } from './chart.ts'
-import { ChartPanel } from './ChartPanel.tsx'
+import { type CandleMinutes, ChartPanel, type Goal } from './ChartPanel.tsx'
 import type { View } from './feed.ts'
 import { formatCount } from './format.ts'
-import type { Alert } from './messages.ts'
+import type { Alert, News } from './messages.ts'
+import { NewestFirst } from './NewestFirst.tsx'
 import { NewsStream } from './NewsStream.tsx'
 import { ReportPanel, useReport } from './ReportPanel.tsx'
 import { sceneOf } from './scene.ts'
+import { SymbolFilter } from './SymbolFilter.tsx'
 import { SymbolPicker } from './SymbolPicker.tsx'
 import { type Language, TEXTS } from './texts.ts'
 
@@ -22,10 +24,14 @@ export function Results({ view, language }: { view: View; language: Language }) 
   const t = TEXTS[language]
   const [symbol, setSymbol] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('news')
-  const [newsId, setNewsId] = useState<string | null>(null)
-  // A new object for every click, so that a second one scrolls again.
-  const [opened, setOpened] = useState<{ alertId: string; onChart: boolean } | null>(null)
-  const alert = alerts.find((row) => row.alert_id === opened?.alertId) ?? null
+  const [minutes, setMinutes] = useState<CandleMinutes>(5)
+  const [onlySymbol, setOnlySymbol] = useState(false) // in the table
+  // New objects for every click, so that a second one scrolls again and moves the chart again.
+  const [openedNews, setOpenedNews] = useState<{ id: string } | null>(null)
+  const [opened, setOpened] = useState<{ id: string; onChart: boolean } | null>(null)
+  const [goal, setGoal] = useState<Goal | null>(null)
+  const newsId = openedNews?.id ?? null
+  const alert = alerts.find((row) => row.alert_id === opened?.id) ?? null
   const alertId = alert?.alert_id ?? null
   const { report, tryAgain } = useReport(alert, connection === 'LIVE')
   const arrived = useArrived(alerts, replay !== null)
@@ -41,7 +47,7 @@ export function Results({ view, language }: { view: View; language: Language }) 
     setOpened(null)
     setTab('news')
   }
-  if (newsId !== null && !news.some((item) => item.id === newsId)) setNewsId(null)
+  if (newsId !== null && !news.some((item) => item.id === newsId)) setOpenedNews(null)
 
   const main = useRef<HTMLDivElement>(null)
   const side = useRef<HTMLElement>(null)
@@ -54,34 +60,45 @@ export function Results({ view, language }: { view: View; language: Language }) 
     }
   }, [opened])
 
-  const openAlert = (id: string, onChart = false) => {
-    setOpened({ alertId: id, onChart })
-    setSymbol(alerts.find((row) => row.alert_id === id)!.symbol)
-    setNewsId(null)
+  // The functions for the rows stay the same, so that a row is only drawn when it has changed.
+  const openAlert = useCallback((alert: Alert, onChart = false) => {
+    setOpened({ id: alert.alert_id, onChart })
+    setSymbol(alert.symbol)
+    setOpenedNews(null)
     setTab('report')
-  }
+    // What was clicked on the chart is in sight already.
+    if (!onChart) setGoal({ from: alert.timestamp_tst, to: alert.simulation.exit_time_tst })
+  }, [])
+  const selectAlert = useCallback((alert: Alert) => openAlert(alert), [openAlert])
   const deselect = () => {
     // The button is about to vanish. The keyboard goes on from the row, and the page stays.
     main.current!.querySelector<HTMLElement>('tr.open button')?.focus({ preventScroll: true })
     setOpened(null)
     setTab('news')
   }
-  const openNews = (item: { id: string; symbol: string } | null) => {
-    setNewsId(item?.id ?? null)
-    if (item) setSymbol(item.symbol)
-  }
+  const openNews = useCallback((item: News | null) => {
+    setOpenedNews(item && { id: item.id })
+    if (!item) return
+    setSymbol(item.symbol)
+    setGoal({ from: item.timestamp_tst, to: null })
+  }, [])
   const pick = ({ kind, id }: Picked) => {
-    if (kind === 'alert') return openAlert(id, true)
-    openNews(news.find((item) => item.id === id)!)
+    if (kind === 'alert') return openAlert(alerts.find((row) => row.alert_id === id)!, true)
+    setOpenedNews({ id })
     setTab('news')
   }
 
   // The same object as long as nothing in it has changed, so the chart is not drawn for nothing.
-  const scene = useMemo(
-    () => (market && shown ? sceneOf(market, shown, alerts, alertId, newsId) : null),
-    [market, shown, alerts, alertId, newsId],
-  )
+  const scene = useMemo(() => {
+    if (!market || !shown) return null
+    const { minute_candles: byMinute } = shown
+    return minutes === 1 && byMinute
+      ? sceneOf({ ...market, candle_minutes: 1 }, { ...shown, candles: byMinute }, alerts, alertId, newsId)
+      : sceneOf(market, shown, alerts, alertId, newsId)
+  }, [market, shown, minutes, alerts, alertId, newsId])
   const cited = typeof report === 'object' ? report.claims.flatMap((claim) => claim.citations) : []
+  // The newest on top, as in the news.
+  const rows = alerts.filter((row) => !onlySymbol || row.symbol === symbol).toReversed()
 
   return (
     <div className="results">
@@ -94,23 +111,50 @@ export function Results({ view, language }: { view: View; language: Language }) 
           onChoose={setSymbol}
           t={t}
         />
-        <ChartPanel scene={scene} onPick={pick} onDeselect={deselect} t={t} />
-        <section className="panel">
-          <h2>
-            {t.alerts} <span className="count">{formatCount(alerts.length)}</span>
-          </h2>
-          {alerts.length === 0 ? (
-            <p className="empty">{t.noAlerts}</p>
-          ) : (
-            // The newest on top, as in the news.
-            <AlertTable
-              alerts={alerts.toReversed()}
-              selected={alertId}
-              arrived={arrived}
-              onSelect={openAlert}
+        <ChartPanel
+          scene={scene}
+          goal={goal}
+          minutes={minutes}
+          onMinutes={setMinutes}
+          onPick={pick}
+          onDeselect={deselect}
+          t={t}
+        />
+        <section className="panel table">
+          <div className="title-row">
+            <h2>
+              {t.alerts} <span className="count">{formatCount(rows.length)}</span>
+            </h2>
+            <SymbolFilter
+              name="alerts"
+              label={t.alertsAbout}
+              symbol={symbol}
+              only={onlySymbol}
+              onChange={setOnlySymbol}
               t={t}
             />
-          )}
+          </div>
+          <NewestFirst
+            ids={rows.map((row) => row.alert_id)}
+            list={onlySymbol ? `${symbol}` : ''}
+            reveal={opened}
+            t={t}
+          >
+            {(limit) =>
+              rows.length === 0 ? (
+                <p className="empty">{t.noAlerts}</p>
+              ) : (
+                <AlertTable
+                  alerts={rows}
+                  selected={alertId}
+                  arrived={arrived}
+                  limit={limit}
+                  onSelect={selectAlert}
+                  t={t}
+                />
+              )
+            }
+          </NewestFirst>
         </section>
       </div>
 
@@ -124,7 +168,7 @@ export function Results({ view, language }: { view: View; language: Language }) 
           ]}
         />
         <section className="stream" id="news" role="tabpanel" aria-labelledby="news-tab" hidden={tab !== 'news'}>
-          <NewsStream news={news} symbol={symbol} open={newsId} cited={cited} onOpen={openNews} t={t} />
+          <NewsStream news={news} symbol={symbol} open={openedNews} cited={cited} onOpen={openNews} t={t} />
         </section>
         <ReportPanel
           alert={alert}

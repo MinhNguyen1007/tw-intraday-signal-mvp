@@ -476,11 +476,15 @@ function layOut(start: number, rowHeight: number, windowHeight: number) {
   vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => page.scrolled)
   vi.spyOn(window, 'scrollBy').mockImplementation(((_: number, by: number) => (page.scrolled += by)) as never)
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    const above = this.matches('.alerts tbody tr') ? [...this.parentElement!.children].indexOf(this) : 0
-    return new DOMRect(0, start + above * rowHeight - page.scrolled, 800, rowHeight)
+    if (this.closest('.stream')) return new DOMRect(0, 9000, 800, rowHeight) // the news is further down
+    const isRow = this.matches('.alerts tbody tr')
+    const above = isRow ? [...this.parentElement!.children].indexOf(this) * rowHeight - tableFrame().scrollTop : 0
+    return new DOMRect(0, start + above - page.scrolled, 800, rowHeight)
   })
   return page
 }
+/** On a laptop the rows scroll in here, on a phone they scroll with the page. */
+const tableFrame = () => find('.table .newest')
 /** Where a row stands on the screen. */
 const heightOf = (time: string) =>
   all('.alerts tbody tr').find((each) => each.textContent!.startsWith(time))!.getBoundingClientRect().top
@@ -488,11 +492,13 @@ const heightOf = (time: string) =>
 test('stay1: rows that somebody has scrolled to stay where they are', async () => {
   await open(MARKET, SAMPLE_DAY.slice(0, 4))
   const page = layOut(515, 37, 633) // a laptop
-  page.scrolled = 60
+  tableFrame().style.overflowY = 'auto'
+  tableFrame().scrollTop = 60
   expect(heightOf('09:15:10')).toBe(515 + 3 * 37 - 60)
   await send('alert', SAMPLE_DAY[4]!)
-  expect(page.scrolled).toBe(60 + 37) // one row is new above it, so the page goes one row further
+  expect(tableFrame().scrollTop).toBe(60 + 37) // one row is new above it, so they go one row further
   expect(heightOf('09:15:10')).toBe(515 + 3 * 37 - 60)
+  expect(page.scrolled).toBe(0)
 })
 
 test('stay2: at the top of the page the new alert comes into sight', async () => {
@@ -505,13 +511,14 @@ test('stay2: at the top of the page the new alert comes into sight', async () =>
 
 test('stay3: on a phone the chart does not move away, but a report below the rows stays', async () => {
   // The rows begin 1,000 pixels below the top. Scrolled by 300, the chart fills the screen.
-  await open(MARKET, SAMPLE_DAY.slice(0, 4))
+  // Three rows become four and five. A phone shows five, so with a sixth it would not be higher.
+  await open(MARKET, SAMPLE_DAY.slice(0, 3))
   const page = layOut(1000, 130, 844)
   page.scrolled = 300
-  await send('alert', SAMPLE_DAY[4]!)
+  await send('alert', SAMPLE_DAY[3]!)
   expect(page.scrolled).toBe(300)
   page.scrolled = 1800
-  await send('alert', SAMPLE_DAY[5]!)
+  await send('alert', SAMPLE_DAY[4]!)
   expect(page.scrolled).toBe(1800 + 130)
 })
 

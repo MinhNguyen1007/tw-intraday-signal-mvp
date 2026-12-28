@@ -68,7 +68,20 @@ const en = {
   sellNote: 'Shares traded at the bid price or lower',
   unknownNote: 'Shares traded between bid and ask, side not known',
 
+  all: 'All',
+  newRows: (count: string) => `${count} new`,
+  showMore: 'Show more',
+  moreSymbols: 'More symbols',
+  newAlertFor: (symbols: string) => `New alert: ${symbols}`,
+
   chartOf: (symbol: string) => `Price and volume of ${symbol}`,
+  view: 'Part of the session',
+  zoomIn: 'Zoom in',
+  zoomOut: 'Zoom out',
+  wheel: 'Mouse wheel, with Ctrl if the page scrolls',
+  fit: 'Fit',
+  fitNote: 'Whole session',
+  latest: 'Latest',
   noPrices: 'No prices yet',
   open: 'Open',
   high: 'High',
@@ -90,11 +103,11 @@ const en = {
 
   news: 'News',
   newsAbout: 'News about',
-  allNews: 'All',
   noNews: 'No news yet',
   citedHere: 'Cited in the open report',
 
   alerts: 'Alerts',
+  alertsAbout: 'Alerts about',
   noAlerts: 'No alerts yet',
   columns: {
     symbol: 'Symbol',
@@ -234,7 +247,20 @@ const vi: Texts = {
   sellNote: 'Khối lượng khớp ở giá bid hoặc thấp hơn',
   unknownNote: 'Khối lượng khớp giữa bid và ask, không rõ chiều',
 
+  all: 'Tất cả',
+  newRows: (count) => `${count} mới`,
+  showMore: 'Xem thêm',
+  moreSymbols: 'Mã khác',
+  newAlertFor: (symbols) => `Alert mới: ${symbols}`,
+
   chartOf: (symbol) => `Giá và khối lượng của ${symbol}`,
+  view: 'Đoạn đang xem',
+  zoomIn: 'Phóng to',
+  zoomOut: 'Thu nhỏ',
+  wheel: 'Lăn chuột, giữ thêm Ctrl nếu trang cuộn được',
+  fit: 'Cả phiên',
+  fitNote: 'Xem từ 09:00 đến 13:30',
+  latest: 'Mới nhất',
   noPrices: 'Chưa có giá',
   open: 'Mở',
   high: 'Cao',
@@ -256,11 +282,11 @@ const vi: Texts = {
 
   news: 'Tin tức',
   newsAbout: 'Tin về',
-  allNews: 'Tất cả',
   noNews: 'Chưa có tin',
   citedHere: 'Báo cáo đang mở trích dẫn',
 
   alerts: 'Alert',
+  alertsAbout: 'Alert về',
   noAlerts: 'Chưa có alert nào',
   columns: {
     symbol: 'Mã',

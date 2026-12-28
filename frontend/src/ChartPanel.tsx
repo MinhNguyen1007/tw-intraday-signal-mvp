@@ -1,25 +1,51 @@
-import { useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { type Picked, type PriceChart, createPriceChart } from './chart.ts'
 import { formatCount, formatPeriod, formatPrice } from './format.ts'
 import type { Candle } from './messages.ts'
 import { Note } from './Note.tsx'
-import { type Scene, candleAt } from './scene.ts'
+import { type Scene, candleAt, dayOf, minuteOf } from './scene.ts'
 import type { Texts } from './texts.ts'
+import {
+  type Day,
+  SHORTEST,
+  type View,
+  followed,
+  hasNewest,
+  latest,
+  moved,
+  showing,
+  stepped,
+  whole,
+  zoomed,
+} from './view.ts'
+
+const LENGTHS = [1, 5] as const // of a candle, in minutes. The server sends both.
+export type CandleMinutes = (typeof LENGTHS)[number]
+
+/** Something that has been chosen outside of the chart, and has to come into sight. */
+export interface Goal {
+  from: string
+  to: string | null // when a trade was over
+}
 
 interface Props {
   scene: Scene | null // null: there is no price yet
+  goal: Goal | null // a new object asks again
+  minutes: CandleMinutes
+  onMinutes: (minutes: CandleMinutes) => void
   onPick: (mark: Picked) => void // a click on a mark
   onDeselect: () => void // the open alert is no longer wanted
   t: Texts
 }
 
 /** Candles and volumes of one symbol, the figures of one candle, and what the signs mean. */
-export function ChartPanel({ scene, onPick, onDeselect, t }: Props) {
+export function ChartPanel({ scene, goal, minutes, onMinutes, onPick, onDeselect, t }: Props) {
   const [hovered, setHovered] = useState<string | null>(null) // when that candle begins
   const open = scene?.alerts.find((mark) => mark.open)
+  const { day, view, change } = useView(scene, goal)
 
   // A finger leaves no candle, as a mouse does. So a new choice has to end the old one.
-  const choice = `${scene?.symbol} ${open?.id}`
+  const choice = `${scene?.symbol} ${open?.id} ${scene?.session.candle_minutes}`
   const [oldChoice, setOldChoice] = useState(choice)
   if (choice !== oldChoice) {
     setOldChoice(choice)
@@ -33,11 +59,41 @@ export function ChartPanel({ scene, onPick, onDeselect, t }: Props) {
     candles.at(-1)
   return (
     <section className="panel chart">
-      {scene && candle ? (
+      {scene && candle && day && view ? (
         <>
-          <Readout candle={candle} minutes={scene.session.candle_minutes} onDeselect={open && onDeselect} t={t} />
-          <Plot scene={scene} onHover={setHovered} onPick={onPick} label={t.chartOf(scene.symbol)} />
-          <Legend t={t} />
+          <div className="of-symbol">
+            <strong>{scene.symbol}</strong>
+            <Readout candle={candle} minutes={scene.session.candle_minutes} onDeselect={open && onDeselect} t={t} />
+          </div>
+          <Plot
+            scene={scene}
+            view={view}
+            onHover={setHovered}
+            onPick={onPick}
+            onZoom={(factor, minute) => change((old, day) => zoomed(old, factor, minute, day))}
+            onMove={(by) => change((old, day) => moved(old, by, day))}
+            label={t.chartOf(scene.symbol)}
+          />
+          <div className="below">
+            <Legend t={t} />
+            <Tools
+              view={view}
+              day={day}
+              minutes={minutes}
+              onMinutes={onMinutes}
+              onStep={(factor) => {
+                const minute = (position: number) => (position + 0.5) * scene.session.candle_minutes
+                const chosen = open && {
+                  moment: minute(open.position),
+                  end: open.exit && minute(open.exit.position),
+                }
+                change((old, day) => stepped(old, factor, chosen ?? null, day))
+              }}
+              onFit={() => change((_, day) => whole(day))}
+              onLatest={() => change(latest)}
+              t={t}
+            />
+          </div>
         </>
       ) : (
         <p className="no-prices">{t.noPrices}</p>
@@ -46,25 +102,55 @@ export function ChartPanel({ scene, onPick, onDeselect, t }: Props) {
   )
 }
 
+/** The part of the session that is in sight. It starts with all of it. */
+function useView(scene: Scene | null, goal: Goal | null) {
+  const day = scene && scene.candles.length > 0 ? dayOf(scene) : null
+  const [view, setView] = useState<View | null>(null) // null: the whole session, however long it is
+  const [old, setOld] = useState({ day, goal })
+
+  if (goal !== old.goal || JSON.stringify(day) !== JSON.stringify(old.day)) {
+    setOld({ day, goal })
+    // Without a day there is no candle: a new replay has begun.
+    let next = view && old.day && day ? followed(view, old.day, day) : null
+    if (day && goal && goal !== old.goal) {
+      const [from, to] = [goal.from, goal.to].map((time) => time && minuteOf(time, scene!.session))
+      next = showing(next ?? whole(day), from as number, to as number | null, day)
+    }
+    setView(next)
+  }
+
+  /** Several changes may come before the next picture, so each begins where the last one ended. */
+  const change = (by: (view: View, day: Day) => View) => {
+    if (day) setView((view) => by(view ?? whole(day), day))
+  }
+  return { day, view: view ?? (day && whole(day)), change }
+}
+
 /** Lets the chart, which knows nothing of React, follow the scene. */
 function Plot(props: {
   scene: Scene
+  view: View
   onHover: (candleTime: string | null) => void
   onPick: (mark: Picked) => void
+  onZoom: (factor: number, minute: number) => void
+  onMove: (minutes: number) => void
   label: string
 }) {
-  const { scene, onHover, onPick, label } = props
+  const { scene, view, onHover, label } = props
+  const { from, to } = view
   const place = useRef<HTMLDivElement>(null)
   const chart = useRef<PriceChart>(null)
-  const pick = useRef(onPick)
+  const handlers = useRef(props)
 
   useEffect(() => {
-    pick.current = onPick
+    handlers.current = props
   })
   useEffect(() => {
     const created = createPriceChart(place.current!, {
       onHover,
-      onPick: (mark) => pick.current(mark),
+      onPick: (mark) => handlers.current.onPick(mark),
+      onZoom: (factor, minute) => handlers.current.onZoom(factor, minute),
+      onMove: (minutes) => handlers.current.onMove(minutes),
     })
     chart.current = created
     return () => {
@@ -73,10 +159,82 @@ function Plot(props: {
     }
   }, [onHover])
   useEffect(() => {
-    chart.current!.show(scene)
-  }, [scene])
+    chart.current!.show(scene, { from, to })
+  }, [scene, from, to])
 
-  return <div className="plot" ref={place} role="img" aria-label={label} />
+  const press = (event: KeyboardEvent) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return // these belong to the browser
+    const middle = (from + to) / 2
+    if (event.key === 'ArrowLeft') props.onMove((from - to) / 10)
+    else if (event.key === 'ArrowRight') props.onMove((to - from) / 10)
+    else if (event.key === '+' || event.key === '=') props.onZoom(STEP, middle)
+    else if (event.key === '-') props.onZoom(1 / STEP, middle)
+    else return
+    event.preventDefault()
+  }
+  return <div className="plot" ref={place} role="img" aria-label={label} tabIndex={0} onKeyDown={press} />
+}
+
+const STEP = 1.5 // of the buttons and keys
+
+/** The buttons for the part in sight and for the length of the candles. */
+function Tools(props: {
+  view: View
+  day: Day
+  minutes: CandleMinutes
+  onMinutes: Props['onMinutes']
+  onStep: (factor: number) => void
+  onFit: () => void
+  onLatest: () => void
+  t: Texts
+}) {
+  const { view, day, minutes, onMinutes, onStep, onFit, onLatest, t } = props
+  const size = view.to - view.from
+  const [isWhole, isShortest] = [size >= day.length, size <= SHORTEST]
+  // A button that is locked would lose the focus, so it only says that there is nothing to do.
+  return (
+    <div className="tools-of-chart" role="group" aria-label={t.view}>
+      {!hasNewest(view, day) && (
+        <button
+          type="button"
+          className="latest"
+          onClick={(event) => {
+            // It is about to vanish. The keyboard goes on at the chart.
+            event.currentTarget.closest('.chart')!.querySelector<HTMLElement>('.plot')!.focus({ preventScroll: true })
+            onLatest()
+          }}
+        >
+          {t.latest}
+        </button>
+      )}
+      {LENGTHS.map((each) => (
+        <button key={each} type="button" aria-pressed={each === minutes} onClick={() => onMinutes(each)}>
+          {each}m
+        </button>
+      ))}
+      <button
+        type="button"
+        aria-label={t.zoomOut}
+        title={`${t.zoomOut} · ${t.wheel}`}
+        aria-disabled={isWhole}
+        onClick={() => onStep(1 / STEP)}
+      >
+        −
+      </button>
+      <button
+        type="button"
+        aria-label={t.zoomIn}
+        title={`${t.zoomIn} · ${t.wheel}`}
+        aria-disabled={isShortest}
+        onClick={() => onStep(STEP)}
+      >
+        +
+      </button>
+      <button type="button" title={t.fitNote} aria-disabled={isWhole} onClick={onFit}>
+        {t.fit}
+      </button>
+    </div>
+  )
 }
 
 function Readout(props: {
