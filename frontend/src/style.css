@@ -89,11 +89,25 @@ h2 {
   display: grid;
   grid-template: 'title clocks tools' auto / minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 10px 32px;
+  gap: 10px 28px;
 }
 
 .title {
   grid-area: title;
+  display: grid;
+  grid-template-columns: 27px minmax(0, 1fr);
+  column-gap: 7px;
+}
+
+/* The logo. It is lower than the two lines next to it, so it does not make the band higher. Its
+   background is that of the band: the arrow begins where the rest of the page does. */
+.title::before {
+  content: '';
+  grid-row: 1 / 3;
+  align-self: center;
+  height: 30px;
+  margin-left: -3px;
+  background: url('./favicon.svg') center / contain no-repeat;
 }
 
 .title h1 {
@@ -1894,6 +1908,13 @@ code {
 }
 
 @media (max-width: 520px) {
+  /* A phone has no room for the logo: the name would take one more line. */
+  .title {
+    display: block;
+  }
+  .title::before {
+    display: none;
+  }
   .clocks {
     column-gap: 24px;
   }

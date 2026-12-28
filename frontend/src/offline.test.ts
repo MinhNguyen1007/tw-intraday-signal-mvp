@@ -18,6 +18,16 @@ test('offline1: no font, script or picture comes from the internet', () => {
   }
 })
 
+test('logo1: the logo of the tab also stands in front of the name of the page', () => {
+  expect(FILES['../index.html']).toContain('<link rel="icon" type="image/svg+xml" href="/src/favicon.svg" />')
+  expect(FILES['./style.css']).toMatch(/\.title::before \{[^}]*url\('\.\/favicon\.svg'\)/)
+})
+
+test('logo2: the page and the README have the same logo', () => {
+  const logo = import.meta.glob('../../assets/logo.svg', { query: '?raw', import: 'default', eager: true })
+  expect(Object.values(logo)).toEqual([FILES['./favicon.svg']])
+})
+
 test('safe1: nothing on the page is ever inserted as HTML', () => {
   // React turns every text into plain text. These are the ways around it.
   for (const [name, text] of Object.entries(FILES)) {
