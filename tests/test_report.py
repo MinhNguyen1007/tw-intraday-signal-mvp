@@ -787,8 +787,8 @@ def test_tpl1_a_finished_trade():
     assert template_lines(ALERT) == [
         "A large aggressive buy print in 2330 was detected at 09:15:10 TST.",
         "It traded 1,500 shares at 1,055 TWD, worth 1,582,500 TWD.",
-        "The simulated trade bought at 1,060 TWD at 09:15:12 TST and sold at 1,050 TWD "
-        "at 09:30:22 TST, after the 15-minute holding time.",
+        "The simulated trade entered at 1,060 TWD at 09:15:12 TST and exited at 1,050 TWD "
+        "at 09:30:22 TST, after the 15-minute holding period.",
         "Gross return was -0.9434% and net return after costs was -1.5081%.",
         "Related news published by the time of the alert: N01, N03.",
     ]
@@ -797,7 +797,7 @@ def test_tpl1_a_finished_trade():
 def test_tpl1_a_holding_time_with_decimals():
     result = report(alert=alert_with("params", hold_minutes=1.5))
 
-    assert "after the 1.5-minute holding time" in result["markdown"]
+    assert "after the 1.5-minute holding period" in result["markdown"]
     assert_passes_the_gate(result, alert_with("params", hold_minutes=1.5), NEWS)
 
 
@@ -811,7 +811,7 @@ def test_tpl3_no_tick_was_left_to_buy_at():
     alert = alert_with("simulation", **NO_TRADE, status="NO_ENTRY")
 
     assert template_lines(alert, news=[])[2:] == [
-        "No trade was simulated, because no tick was left to buy at before the session closed.",
+        "No trade was simulated, because no later tick was left before the session closed.",
         "No related news had been published by the time of the alert.",
     ]
 

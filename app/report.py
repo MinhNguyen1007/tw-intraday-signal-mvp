@@ -195,7 +195,7 @@ SIDE_NAMES = {
     UNKNOWN: "unclassified",
 }
 EXIT_NAMES = {
-    HOLD_ELAPSED: "after the {}-minute holding time",
+    HOLD_ELAPSED: "after the {}-minute holding period",
     SESSION_END: "at the last tick before the session closed",
 }
 
@@ -260,7 +260,7 @@ def _trade_claims(alert: dict) -> list[dict]:
         return [_alert_claim(alert, text)]
     if status == NO_ENTRY:
         text = (
-            "No trade was simulated, because no tick was left to buy at "
+            "No trade was simulated, because no later tick was left "
             "before the session closed."
         )
         return [_alert_claim(alert, text)]
@@ -269,7 +269,7 @@ def _trade_claims(alert: dict) -> list[dict]:
     return [
         _alert_claim(
             alert,
-            f"The simulated trade bought at {{}} TWD at {{}} and sold at {{}} TWD at {{}}, "
+            f"The simulated trade entered at {{}} TWD at {{}} and exited at {{}} TWD at {{}}, "
             f"{EXIT_NAMES[reason]}.",
             "simulation.entry_price",
             "simulation.entry_time_tst",
