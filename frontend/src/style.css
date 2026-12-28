@@ -919,6 +919,14 @@ fieldset:disabled input {
   font-variant-numeric: tabular-nums;
 }
 
+/* The times have two lines. "Waiting for exit" may need two as well, but must not be higher, or
+   the rows below would move whenever a trade goes on. */
+@media (min-width: 821px) {
+  .alerts td:not(:first-child) {
+    line-height: 1.1;
+  }
+}
+
 .alerts .ict {
   color: var(--soft);
   font-size: 0.8rem;

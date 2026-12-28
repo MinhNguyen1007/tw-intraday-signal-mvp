@@ -85,7 +85,8 @@ export function Results({ view, language }: { view: View; language: Language }) 
           {alerts.length === 0 ? (
             <p className="empty">{t.noAlerts}</p>
           ) : (
-            <AlertTable alerts={alerts} selected={alertId} onSelect={openAlert} t={t} />
+            // The newest on top, as in the news.
+            <AlertTable alerts={alerts.toReversed()} selected={alertId} onSelect={openAlert} t={t} />
           )}
         </section>
       </div>

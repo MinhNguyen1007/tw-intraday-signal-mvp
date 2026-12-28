@@ -411,6 +411,7 @@ let seq = 100
 const sendAlert = (alert: object) => send({ seq: (seq += 1), type: 'alert', data: alert })
 const sendReset = () => send({ seq: (seq += 1), type: 'reset', data: { ...RUNNING, clean_ticks: 0 } })
 
+/** From top to bottom, so the newest alert is row 0. */
 const rows = () => [...document.querySelectorAll<HTMLElement>('tbody tr')]
 const cells = (row: number) => [...rows()[row]!.children].map((cell) => cell.textContent)
 const clickRow = (row: number) => act(() => rows()[row]!.click())
@@ -425,19 +426,31 @@ test('live1: an alert appears at once and changes in its own row', async () => {
 
   // Trade, entry, exit, gross, net, report, Telegram
   await sendAlert(RAISED)
-  expect(cells(1).slice(5)).toEqual(['Waiting to buy', '–', '–', '–', '–', 'Waiting for exit', 'Mock'])
+  expect(cells(0).slice(5)).toEqual(['Waiting to buy', '–', '–', '–', '–', 'Waiting for exit', 'Mock'])
   await sendAlert(HOLDING)
-  expect(cells(1).slice(5)).toEqual(['Holding', '1,060', '–', '–', '–', 'Waiting for exit', 'Mock'])
+  expect(cells(0).slice(5)).toEqual(['Holding', '1,060', '–', '–', '–', 'Waiting for exit', 'Mock'])
   await sendAlert(SOLD)
   const sold = ['Sold', '1,060', '1,050', '-0.9434%', '-1.5081%']
-  expect(cells(1).slice(5)).toEqual([...sold, 'Queued', 'Mock'])
+  expect(cells(0).slice(5)).toEqual([...sold, 'Queued', 'Mock'])
   await sendAlert(WRITING)
-  expect(cells(1).slice(5)).toEqual([...sold, 'Writing', 'Mock'])
+  expect(cells(0).slice(5)).toEqual([...sold, 'Writing', 'Mock'])
   await sendAlert(FIRST)
-  expect(cells(1).slice(5)).toEqual([...sold, 'FALLBACK', 'Mock'])
+  expect(cells(0).slice(5)).toEqual([...sold, 'FALLBACK', 'Mock'])
 
-  expect(rows()).toHaveLength(2)
+  expect(rows()).toHaveLength(2) // the older one is still below it
   expect(lists).toBe(1) // nothing was loaded again
+})
+
+test('order1: the newest alert is on top', async () => {
+  await open(RUNNING, SAMPLE_DAY.slice(0, 5))
+  const times = () => rows().map((_, i) => cells(i)[0]!.slice(0, 8))
+  expect(times()).toEqual(['11:40:00', '11:05:18', '10:20:00', '09:45:07', '09:15:10'])
+  await sendAlert(SAMPLE_DAY[5]!)
+  expect(times()).toEqual(['12:30:09', '11:40:00', '11:05:18', '10:20:00', '09:45:07', '09:15:10'])
+  // Only its own row changes when a trade or a report goes on. No row changes its place.
+  await sendAlert({ ...SAMPLE_DAY[1]!, delivery_status: 'SENT' })
+  expect(times()[4]).toBe('09:45:07')
+  expect(cells(4).at(-1)).toBe('Sent')
 })
 
 test('live2: the message to Telegram has its own way, in the same row', async () => {
@@ -471,9 +484,9 @@ test('open1: a click anywhere on a row opens its report', async () => {
   expect(panel()).toContain('Select an alert')
   expect(reports).toHaveLength(0)
 
-  await clickRow(1)
+  await clickRow(5) // the second alert of seven, counted from below
   expect(reports.map((r) => r.id)).toEqual(['2317-20261223T094507-SPLIT-BUY-391'])
-  expect(openRows()).toEqual([1])
+  expect(openRows()).toEqual([5])
   expect(panel()).toContain('Loading the report')
 
   await reports[0]!.answer()
@@ -496,14 +509,14 @@ test('open2: the button in a row does the same, once', async () => {
 
 test('open3: new and changed rows do not close the open report', async () => {
   await open(RUNNING, SAMPLE_DAY.slice(0, 2))
-  await clickRow(0)
+  await clickRow(1) // the first alert
   await reports[0]!.answer()
   const before = panel()
 
   await sendAlert(SAMPLE_DAY[2]!)
   await sendAlert({ ...SAMPLE_DAY[1]!, report_status: 'FAILED', verification_status: null })
   expect(rows()).toHaveLength(3)
-  expect(openRows()).toEqual([0])
+  expect(openRows()).toEqual([2]) // the same alert, one row further down
   expect(panel()).toBe(before)
   expect(reports).toHaveLength(1)
 })
@@ -759,7 +772,7 @@ test('race3: a late failure of A does not hide the report of B', async () => {
 
 test('again1: a new replay empties the table and closes the report', async () => {
   await open(FINISHED, SAMPLE_DAY)
-  await clickRow(0)
+  await clickRow(6) // the first alert, which is raised again below
   await reports[0]!.answer()
 
   await sendReset()
@@ -776,7 +789,7 @@ test('again1: a new replay empties the table and closes the report', async () =>
 
 test('again2: a report of the old replay that arrives late is not shown', async () => {
   await open(FINISHED, SAMPLE_DAY)
-  await clickRow(0)
+  await clickRow(6) // the first alert, which is raised again below
   await sendReset()
   await sendAlert(FIRST)
   await clickRow(0)

@@ -121,7 +121,8 @@ const symbol = (name: string) => find<HTMLInputElement>(`input[name="symbol"][va
 const shownSymbol = () => find<HTMLInputElement>('input[name="symbol"]:checked').value
 const tab = () => find('[role="tab"][aria-selected="true"]').textContent!.replace(/\d+$/, '').trim()
 const tabNamed = (name: string) => all('[role="tab"]').find((each) => each.textContent!.startsWith(name))!
-const row = (id: string) => all('.alerts tbody tr')[SAMPLE_DAY.findIndex((each) => each.alert_id === id)]!
+/** The newest alert is on top, so the rows are counted from below. */
+const row = (id: string) => all('.alerts tbody tr').at(-1 - SAMPLE_DAY.findIndex((each) => each.alert_id === id))!
 const openRows = () => all('.alerts tbody tr').filter((each) => each.className === 'open')
 const items = () => all('.stream li')
 const ids = () => items().map((item) => item.querySelector('code')!.textContent)
@@ -376,6 +377,75 @@ test('link6: new data keeps everything that is open', async () => {
   await sendMarket({ news: [newsItem('N08', '09:40:00', '2317')], symbols: [symbolWith('2317', [candle('09:20', [186, 186, 186, 186])])] })
   expect(shownSymbol()).toBe('2330')
   expect(tab()).toBe('Report')
+  expect(highlighted().alerts).toEqual([FIRST_2330])
+})
+
+// --- New alerts while somebody reads ----------------------------------------
+
+/** A page that is `start` high above its rows, seen through a window of this height. */
+function layOut(start: number, rowHeight: number, windowHeight: number) {
+  const page = { scrolled: 0 }
+  vi.stubGlobal('innerHeight', windowHeight)
+  vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => page.scrolled)
+  vi.spyOn(window, 'scrollBy').mockImplementation(((_: number, by: number) => (page.scrolled += by)) as never)
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const above = this.matches('.alerts tbody tr') ? [...this.parentElement!.children].indexOf(this) : 0
+    return new DOMRect(0, start + above * rowHeight - page.scrolled, 800, rowHeight)
+  })
+  return page
+}
+/** Where a row stands on the screen. */
+const heightOf = (time: string) =>
+  all('.alerts tbody tr').find((each) => each.textContent!.startsWith(time))!.getBoundingClientRect().top
+
+test('stay1: rows that somebody has scrolled to stay where they are', async () => {
+  await open(MARKET, SAMPLE_DAY.slice(0, 4))
+  const page = layOut(515, 37, 633) // a laptop
+  page.scrolled = 60
+  expect(heightOf('09:15:10')).toBe(515 + 3 * 37 - 60)
+  await send('alert', SAMPLE_DAY[4]!)
+  expect(page.scrolled).toBe(60 + 37) // one row is new above it, so the page goes one row further
+  expect(heightOf('09:15:10')).toBe(515 + 3 * 37 - 60)
+})
+
+test('stay2: at the top of the page the new alert comes into sight', async () => {
+  await open(MARKET, SAMPLE_DAY.slice(0, 4))
+  const page = layOut(515, 37, 633)
+  await send('alert', SAMPLE_DAY[4]!)
+  expect(page.scrolled).toBe(0)
+  expect(heightOf('11:40:00')).toBe(515)
+})
+
+test('stay3: on a phone the chart does not move away, but a report below the rows stays', async () => {
+  // The rows begin 1,000 pixels below the top. Scrolled by 300, the chart fills the screen.
+  await open(MARKET, SAMPLE_DAY.slice(0, 4))
+  const page = layOut(1000, 130, 844)
+  page.scrolled = 300
+  await send('alert', SAMPLE_DAY[4]!)
+  expect(page.scrolled).toBe(300)
+  page.scrolled = 1800
+  await send('alert', SAMPLE_DAY[5]!)
+  expect(page.scrolled).toBe(1800 + 130)
+})
+
+test('stay4: a change in a row, a new replay or several alerts at once move nothing wrongly', async () => {
+  await open(MARKET, SAMPLE_DAY.slice(0, 4))
+  const page = layOut(515, 37, 633)
+  page.scrolled = 60
+  await send('alert', { ...SAMPLE_DAY[1]!, delivery_status: 'SENT' })
+  expect(page.scrolled).toBe(60)
+  await send('reset', { ...REPLAY, session_time_tst: null })
+  await send('alert', SAMPLE_DAY[0]!)
+  expect(page.scrolled).toBe(60) // the first row of all has pushed nothing away
+})
+
+test('stay5: the chosen alert stays chosen, and its row is not opened again', async () => {
+  await open(MARKET, SAMPLE_DAY.slice(0, 4))
+  await click(all('.alerts tbody tr').at(-1)!)
+  const before = find('.report').textContent
+  await send('alert', SAMPLE_DAY[4]!)
+  expect(openRows().map((each) => each.textContent!.slice(0, 8))).toEqual(['09:15:10'])
+  expect(find('.report').textContent).toBe(before)
   expect(highlighted().alerts).toEqual([FIRST_2330])
 })
 

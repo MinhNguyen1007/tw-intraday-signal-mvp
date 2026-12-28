@@ -1,3 +1,4 @@
+import { Component, type ReactNode, createRef } from 'react'
 import { formatClock, formatCount, formatPercent, formatPrice } from './format.ts'
 import type { Alert } from './messages.ts'
 import { Note } from './Note.tsx'
@@ -17,13 +18,13 @@ export const SIDES: Record<Alert['side'], string> = {
 const WIDTHS = [8.8, 7.2, 6, 9.4, 9.1, 8.5, 6.8, 6.8, 9, 9, 11, 8.4]
 
 interface Props {
-  alerts: readonly Alert[]
+  alerts: readonly Alert[] // from top to bottom
   selected: string | null // an alert_id
   onSelect: (alertId: string) => void
   t: Texts
 }
 
-/** One row for each alert, in the order in which they were raised. */
+/** One row for each alert. */
 export function AlertTable({ alerts, selected, onSelect, t }: Props) {
   return (
     <table className="alerts">
@@ -60,7 +61,7 @@ export function AlertTable({ alerts, selected, onSelect, t }: Props) {
           <th scope="col">Telegram</th>
         </tr>
       </thead>
-      <tbody>
+      <Rows>
         {alerts.map((alert) => (
           <Row
             key={alert.alert_id}
@@ -70,9 +71,38 @@ export function AlertTable({ alerts, selected, onSelect, t }: Props) {
             t={t}
           />
         ))}
-      </tbody>
+      </Rows>
     </table>
   )
+}
+
+/**
+ * New rows on top must not push away what somebody is reading, so the page is scrolled by as much
+ * as they have moved it. Only a class can look at the page before React changes it. That is
+ * needed because many browsers do a part of this by themselves, and then less is left to do.
+ */
+class Rows extends Component<{ children: ReactNode }> {
+  body = createRef<HTMLTableSectionElement>()
+
+  override getSnapshotBeforeUpdate() {
+    const row = this.body.current!.firstElementChild!
+    return { row, top: row.getBoundingClientRect().top }
+  }
+  override componentDidUpdate(_props: unknown, _state: unknown, { row, top }: { row: Element; top: number }) {
+    const pushed = row.isConnected && row !== this.body.current!.firstElementChild
+    if (pushed && isReading(top)) window.scrollBy(0, row.getBoundingClientRect().top - top)
+  }
+  override render() {
+    return <tbody ref={this.body}>{this.props.children}</tbody>
+  }
+}
+
+/** Whether somebody has scrolled to the rows, or past them. They begin at `start` on the screen. */
+function isReading(start: number): boolean {
+  if (window.scrollY <= 0) return false
+  // On a laptop the first rows are in sight without scrolling, so whoever scrolls wants the
+  // others. On a phone the chart comes first, and it must not be pushed away either.
+  return start + window.scrollY < window.innerHeight || start < window.innerHeight / 2
 }
 
 /**
