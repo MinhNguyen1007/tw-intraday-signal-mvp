@@ -10,7 +10,7 @@ import css from './style.css?raw'
 import { MARKET, NO_SUMMARY, SAMPLE_DAY, SUMMARY, alertWith, answerFor } from './testData.ts'
 import { TEXTS } from './texts.ts'
 
-// The first tab: the whole day at a glance, and when it opens by itself.
+// The first tab: the whole day at a glance. It is open from the beginning.
 
 const { chart } = vi.hoisted(() => ({ chart: {} as { scene: Scene; handlers: ChartHandlers } }))
 vi.mock('./chart.ts', () => ({
@@ -36,6 +36,7 @@ const RUNNING = {
   error: null,
 }
 const FINISHED = { ...RUNNING, status: 'FINISHED', session_time_tst: '2026-12-23T13:30:00+08:00' }
+const IDLE = { ...RUNNING, status: 'IDLE', speed: null, session_time_tst: null, clean_ticks: 0, dirty_ticks: 0 }
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -149,6 +150,20 @@ test('glance6: how it is worked out, and what it cannot tell, stands in hidden n
   expect(find('#summary').textContent).not.toContain('strategy')
   await click(find('button[lang="vi"]'))
   expect(notes()[0]).toMatch(/mỗi giao dịch như nhau.*chưa làm tròn.*Ít giao dịch, dữ liệu giả lập: không dùng để đánh giá chiến lược/)
+})
+
+test('glance8: as long as nothing is sold, a few words stand where the trades will be', async () => {
+  const list = () => words(find('#summary .newest'))
+  const held = alertWith({ alert_id: 'HELD' }, { status: 'OPEN', exit_price: null, net_return_pct: null })
+  await open(IDLE, [], NO_SUMMARY)
+  expect(list()).toBe('No sold trades')
+  await click(find('button[lang="vi"]'))
+  expect(list()).toBe('Không có giao dịch đã bán')
+  await click(find('button[lang="en"]'))
+  await send('alert', held, { summary: { ...NO_SUMMARY, alerts: 1, buy_alerts: 1 } })
+  expect(list()).toBe('No sold trades') // one is bought, which is not a result
+  await send('alert', SAMPLE_DAY[0]!, { summary: { ...NO_SUMMARY, alerts: 2, buy_alerts: 2, trades: 1, losses: 1 } })
+  expect(list()).toBe('09:15:10 2330 -1.5081%')
 })
 
 test('glance7: in Vietnamese', async () => {
@@ -309,15 +324,20 @@ test('bars6: on a phone the page goes to the report, not back to the table', asy
   expect(scrolled).toEqual(['panel side'])
 })
 
-// --- When it opens by itself ------------------------------------------------
+// --- Which tab is open ------------------------------------------------------
 
-test('auto1: it is the first tab, and opens when the replay is over and nobody has clicked', async () => {
-  await open(RUNNING)
+test('auto1: it is the first tab, and open before, during and after the replay', async () => {
+  await open(IDLE, [], NO_SUMMARY)
   expect(all('[role="tab"]').map((each) => each.id)).toEqual(['summary-tab', 'news-tab', 'report-tab'])
-  expect(tab()).toBe('news')
-  await send('replay', FINISHED)
   expect(tab()).toBe('summary')
   expect(find('#summary').hidden).toBe(false)
+  expect(find('#news').hidden).toBe(true)
+  await send('reset', RUNNING, { summary: NO_SUMMARY })
+  expect(tab()).toBe('summary')
+  await send('alert', SAMPLE_DAY[0]!, { summary: { ...NO_SUMMARY, alerts: 1, buy_alerts: 1 } })
+  expect(tab()).toBe('summary')
+  await send('replay', FINISHED)
+  expect(tab()).toBe('summary')
 })
 
 const row = (nth: number) => all('.alerts tbody tr')[nth]!
@@ -327,15 +347,19 @@ test.each([
   ['a mark of an alert on the chart', 'report', async () => {
     await act(async () => chart.handlers.onPick({ kind: 'alert', id: SAMPLE_DAY[0]!.alert_id }))
   }],
-  ['news', 'news', () => click(find('.stream li button'))],
+  ['news', 'news', async () => {
+    await click(find('#news-tab')) // nobody can click news behind another tab
+    await click(find('.stream li button'))
+  }],
   ['a mark of news on the chart', 'news', async () => {
     await act(async () => chart.handlers.onPick({ kind: 'news', id: 'N02' }))
   }],
-  ['the tab that is open already', 'news', () => click(find('#news-tab'))],
-  ['another tab', 'report', () => click(find('#report-tab'))],
-  ['an arrow key in the tabs', 'report', async () => {
+  ['the tab that is open already', 'summary', () => click(find('#summary-tab'))],
+  ['another tab', 'news', () => click(find('#news-tab'))],
+  ['the last tab', 'report', () => click(find('#report-tab'))],
+  ['an arrow key in the tabs', 'news', async () => {
     await act(async () => {
-      find('#news-tab').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+      find('#summary-tab').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
     })
   }],
 ])('auto2: after a click on %s the tab does not change by itself', async (_, stays, act) => {
@@ -351,19 +375,26 @@ test('auto3: a page that is opened after the end shows the summary', async () =>
   expect(tab()).toBe('summary')
 })
 
-test.each(['FAILED', 'INTERRUPTED'])('auto4: %s is not the end of a day', async (status) => {
+test.each(['FAILED', 'INTERRUPTED'])('auto4: %s changes no tab either', async (status) => {
   await open(RUNNING)
+  await send('replay', { ...RUNNING, status })
+  expect(tab()).toBe('summary')
+  await click(find('#news-tab'))
+  await send('replay', RUNNING)
   await send('replay', { ...RUNNING, status })
   expect(tab()).toBe('news')
 })
 
-test('auto5: every replay begins without a click, and starting it changes no tab', async () => {
-  await open(FINISHED)
+test('auto5: a tab that was chosen before the replay stays until its end, and in the next one', async () => {
+  await open(IDLE, [], NO_SUMMARY)
   await click(find('#news-tab'))
-  await send('reset', RUNNING, { summary: NO_SUMMARY })
-  expect(tab()).toBe('news')
-  await send('replay', FINISHED)
-  expect(tab()).toBe('summary')
+  for (const _ of ['first', 'second']) {
+    await send('reset', RUNNING, { summary: NO_SUMMARY })
+    expect(tab()).toBe('news')
+    await send('replay', FINISHED)
+    expect(tab()).toBe('news')
+  }
+  await click(find('#summary-tab'))
   await send('reset', RUNNING, { summary: NO_SUMMARY })
   expect(tab()).toBe('summary') // somebody may be watching the summary grow
 })
@@ -385,7 +416,7 @@ test('auto7: a new replay closes the report, but nobody is taken away from anoth
   await send('alert', SAMPLE_DAY[0]!, { summary: { ...NO_SUMMARY, alerts: 1, buy_alerts: 1 } })
   await click(row(0))
   await send('reset', RUNNING, { summary: NO_SUMMARY })
-  expect(tab()).toBe('news') // there is no report to look at any more
+  expect(tab()).toBe('summary') // there is no report to look at any more
 })
 
 test('auto8: Deselect closes the report, but leaves the summary open', async () => {
@@ -400,5 +431,5 @@ test('auto8: Deselect closes the report, but leaves the summary open', async () 
 
   await click(oldest())
   await click(deselect())
-  expect(tab()).toBe('news')
+  expect(tab()).toBe('summary') // the same as when a new replay closes the report
 })

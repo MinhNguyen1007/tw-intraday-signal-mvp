@@ -154,7 +154,7 @@ test('symbol2: choosing a symbol changes the chart and nothing else', async () =
   expect(chart().scene.symbol).toBe('2330')
   expect(chart().scene.candles).toEqual(MARKET.symbols[1]!.candles)
   expect(charts).toHaveLength(1) // the same chart, so nothing flickers
-  expect(tab()).toBe('News')
+  expect(tab()).toBe('Summary')
 })
 
 test('symbol3: a change that cannot be calculated is a dash', async () => {
@@ -336,7 +336,7 @@ test('news6: a Chinese title is marked as such, for its letter forms', async () 
 
 test('link1: a click on an alert shows its symbol, its mark and its report', async () => {
   await open()
-  expect(tab()).toBe('News')
+  expect(tab()).toBe('Summary')
   await click(row(FIRST_2330))
   expect(shownSymbol()).toBe('2330')
   expect(highlighted()).toEqual({ alerts: [FIRST_2330], news: [] })
@@ -411,7 +411,7 @@ describe('a new alert', () => {
     await send('alert', SAMPLE_DAY[2]!) // 2330, while the chart shows 2317
     expect(lit()).toEqual({ rows: ['10:20:00'], symbols: ['2330'] })
     expect(shownSymbol()).toBe('2317')
-    expect(tab()).toBe('News')
+    expect(tab()).toBe('Summary')
     expect(openRows()).toEqual([])
     seconds(4.9)
     expect(lit()).toEqual({ rows: ['10:20:00'], symbols: ['2330'] })
@@ -579,7 +579,7 @@ test('figures2: an alert can be given up, and then the newest candle is back', a
   expect(shownPeriod()).toBe('09:20–09:25')
   expect(openRows()).toEqual([])
   expect(highlighted()).toEqual({ alerts: [], news: [] })
-  expect(tab()).toBe('News') // as before an alert was chosen
+  expect(tab()).toBe('Summary') // as before an alert was chosen
   expect(find('.report').textContent).toContain('Select an alert')
   expect(shownSymbol()).toBe('2330')
   expect(deselect()).toBeNull()
@@ -711,6 +711,7 @@ test('figures11: what was clicked counts on the chart of its own symbol only', a
 
 test('tab1: the arrow keys go from one tab to the other', async () => {
   await open()
+  await click(tabNamed('News'))
   act(() => tabNamed('News').focus())
   const press = (key: string) =>
     act(() => {
@@ -740,7 +741,7 @@ test('viet1: every new label is there in Vietnamese', async () => {
   expect(words(find('.readout'))).toBe(
     '09:15–09:20 TST Mở 1,055 Cao 1,060 Thấp 1,045 Đóng 1,060 Khối lượng 4,650 Mua 3,750 Bán 800 Không rõ 100',
   )
-  expect(tab()).toBe('Tin tức')
+  expect(tab()).toBe('Tổng kết')
   await click(row(FIRST_2330))
   expect(tab()).toBe('Báo cáo')
   expect(item('N02').querySelector('.cited')!.textContent).toBe('Báo cáo đang mở trích dẫn')

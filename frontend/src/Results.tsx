@@ -4,7 +4,7 @@ import type { Picked } from './chart.ts'
 import { type CandleMinutes, ChartPanel, type Goal } from './ChartPanel.tsx'
 import type { View } from './feed.ts'
 import { formatCount } from './format.ts'
-import type { Alert, News, Status } from './messages.ts'
+import type { Alert, News } from './messages.ts'
 import { NewestFirst } from './NewestFirst.tsx'
 import { NewsStream } from './NewsStream.tsx'
 import { ReportPanel, useReport } from './ReportPanel.tsx'
@@ -16,6 +16,8 @@ import { type Language, TEXTS } from './texts.ts'
 
 const TABS = ['summary', 'news', 'report'] as const
 type Tab = (typeof TABS)[number]
+/** Open at first, and again when the open report is gone. Any other tab opens only by a click. */
+const HOME: Tab = 'summary'
 
 /** Where somebody has clicked to open an alert. */
 type Origin = 'table' | 'chart' | 'summary'
@@ -28,10 +30,7 @@ export function Results({ view, language }: { view: View; language: Language }) 
   const { connection, replay, alerts, market, summary = null } = view
   const t = TEXTS[language]
   const [symbol, setSymbol] = useState<string | null>(null)
-  const [tab, setTab] = useState<Tab>('news')
-  // Whether an alert, news or a tab was clicked since the replay has begun.
-  const [clicked, setClicked] = useState(false)
-  const [status, setStatus] = useState<Status>('IDLE') // of the replay when this was drawn last
+  const [tab, setTab] = useState<Tab>(HOME)
   const [minutes, setMinutes] = useState<CandleMinutes>(5)
   const [onlySymbol, setOnlySymbol] = useState(false) // in the table
   const [onlySymbolNews, setOnlySymbolNews] = useState(false)
@@ -54,15 +53,9 @@ export function Results({ view, language }: { view: View; language: Language }) 
   // must not open by itself then.
   if (opened !== null && alert === null) {
     setOpened(null)
-    if (tab === 'report') setTab('news')
+    if (tab === 'report') setTab(HOME)
   }
   if (newsId !== null && !news.some((item) => item.id === newsId)) setOpenedNews(null)
-  // At the end the summary opens, but never in front of what somebody has chosen to see.
-  if (replay && replay.status !== status) {
-    setStatus(replay.status)
-    if (replay.status === 'RUNNING') setClicked(false)
-    if (replay.status === 'FINISHED' && !clicked) setTab('summary')
-  }
 
   const main = useRef<HTMLDivElement>(null)
   const side = useRef<HTMLElement>(null)
@@ -84,7 +77,6 @@ export function Results({ view, language }: { view: View; language: Language }) 
   // The functions for the rows stay the same, so that a row is only drawn when it has changed.
   const openAlert = useCallback((alert: Alert, from: Origin) => {
     setOpened({ id: alert.alert_id, from })
-    setClicked(true)
     setSymbol(alert.symbol)
     setOpenedNews(null)
     setTab('report')
@@ -97,11 +89,10 @@ export function Results({ view, language }: { view: View; language: Language }) 
     // The button is about to vanish. The keyboard goes on from the row, and the page stays.
     main.current!.querySelector<HTMLElement>('tr.open button')?.focus({ preventScroll: true })
     setOpened(null)
-    if (tab === 'report') setTab('news')
+    if (tab === 'report') setTab(HOME)
   }
   const openNews = useCallback((item: News | null) => {
     setOpenedNews(item && { id: item.id })
-    setClicked(true)
     if (!item) return
     setSymbol(item.symbol)
     setGoal({ from: item.timestamp_tst, to: null })
@@ -109,11 +100,7 @@ export function Results({ view, language }: { view: View; language: Language }) 
   const pick = ({ kind, id }: Picked) => {
     if (kind === 'alert') return openAlert(alerts.find((row) => row.alert_id === id)!, 'chart')
     setOpenedNews({ id })
-    chooseTab('news')
-  }
-  const chooseTab = (tab: Tab) => {
-    setTab(tab)
-    setClicked(true)
+    setTab('news')
   }
 
   // The same object as long as nothing in it has changed, so the chart is not drawn for nothing.
@@ -191,7 +178,7 @@ export function Results({ view, language }: { view: View; language: Language }) 
       <aside className="panel side" ref={side}>
         <Tabs
           tab={tab}
-          onTab={chooseTab}
+          onTab={setTab}
           labels={[
             ['summary', t.summary, null],
             ['news', t.news, newsRows.length],

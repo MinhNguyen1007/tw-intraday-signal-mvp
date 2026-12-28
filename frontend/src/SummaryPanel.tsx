@@ -51,21 +51,25 @@ export function SummaryPanel({ summary, alerts, status, selected, onSelect, hidd
         {t.netByTrade} <span>({t.alertTime}, TST)</span>
       </h3>
       <NewestFirst ids={sold.map((alert) => alert.alert_id)} list="" reveal={null} t={t}>
-        {(from, to) => (
-          <ol className="bars">
-            {sold.map((alert, i) => (
-              <Bar
-                key={alert.alert_id}
-                alert={alert}
-                lowest={lowest}
-                highest={highest}
-                open={alert.alert_id === selected}
-                more={i < from || i >= to}
-                onSelect={onSelect}
-              />
-            ))}
-          </ol>
-        )}
+        {(from, to) =>
+          sold.length === 0 ? (
+            <p className="empty">{t.noneSold}</p>
+          ) : (
+            <ol className="bars">
+              {sold.map((alert, i) => (
+                <Bar
+                  key={alert.alert_id}
+                  alert={alert}
+                  lowest={lowest}
+                  highest={highest}
+                  open={alert.alert_id === selected}
+                  more={i < from || i >= to}
+                  onSelect={onSelect}
+                />
+              ))}
+            </ol>
+          )
+        }
       </NewestFirst>
 
       <dl className="sums">
