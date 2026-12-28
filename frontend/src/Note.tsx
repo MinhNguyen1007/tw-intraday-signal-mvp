@@ -1,4 +1,5 @@
 import { type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 const MARGIN = 8 // pixels between a note and the edge of the screen
 
@@ -10,7 +11,10 @@ interface Props {
   className?: string
 }
 
-/** A label with a hidden explanation. It appears under the mouse, by keyboard focus or by a tap. */
+/**
+ * A label with a hidden explanation. It appears under the mouse, by keyboard focus or by a tap.
+ * It is a part of the body, or a list that scrolls inside of its frame would cut it off.
+ */
 export function Note({ text, children, tabStop = true, className = '' }: Props) {
   const [open, setOpen] = useState(false)
   const label = useRef<HTMLSpanElement>(null)
@@ -20,18 +24,25 @@ export function Note({ text, children, tabStop = true, className = '' }: Props) 
 
   useLayoutEffect(() => {
     if (!open) return
-    const { clientHeight: height } = document.documentElement
-    const width = document.body.clientWidth // without the place that is kept for a scrollbar
-    const size = { width: note.current!.offsetWidth, height: note.current!.offsetHeight }
-    const { shift, above } = place(label.current!.getBoundingClientRect(), size, { width, height })
-    note.current!.style.left = `${shift}px`
-    note.current!.dataset.above = String(above)
+    const put = () => {
+      const { clientHeight: height } = document.documentElement
+      const width = document.body.clientWidth // without the place that is kept for a scrollbar
+      const size = { width: note.current!.offsetWidth, height: note.current!.offsetHeight }
+      const at = label.current!.getBoundingClientRect()
+      const { shift, above } = place(at, size, { width, height })
+      note.current!.style.left = `${at.left + shift}px`
+      note.current!.style.top = `${above ? at.top - size.height : at.bottom}px`
+    }
+    put()
+    // It goes along with its label, whichever list scrolls.
+    document.addEventListener('scroll', put, { capture: true, passive: true })
+    return () => document.removeEventListener('scroll', put, { capture: true })
   }, [open, text])
 
   useEffect(() => {
     if (!open) return
     const hide = (event: Event) => {
-      const inside = label.current!.contains(event.target as Node)
+      const inside = [label, note].some((each) => each.current?.contains(event.target as Node))
       if (event instanceof KeyboardEvent ? event.key === 'Escape' : !inside) setOpen(false)
     }
     document.addEventListener('keydown', hide)
@@ -68,11 +79,13 @@ export function Note({ text, children, tabStop = true, className = '' }: Props) 
       onClick={click}
     >
       {children}
-      {open && (
-        <span className="note-text" role="tooltip" ref={note}>
-          <span>{text}</span>
-        </span>
-      )}
+      {open &&
+        createPortal(
+          <span className="note-text" role="tooltip" ref={note}>
+            <span>{text}</span>
+          </span>,
+          document.body,
+        )}
     </span>
   )
 }

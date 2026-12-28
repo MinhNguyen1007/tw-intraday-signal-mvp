@@ -87,6 +87,25 @@ test('hint7: it is closed when the size of the window changes, because its place
   expect(shown()).toBeNull()
 })
 
+test('hint8: it lies above the page, so no list that scrolls can cut it off', async () => {
+  // The label ends at 300 pixels, 20 from the left. Then its list scrolls by 50.
+  let bottom = 300
+  label().getBoundingClientRect = () => new DOMRect(20, bottom - 20, 40, 20)
+  vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800)
+  vi.spyOn(document.body, 'clientWidth', 'get').mockReturnValue(1000)
+  await act(() => label().focus())
+  const note = document.querySelector<HTMLElement>('[role="tooltip"]')!
+  expect(document.getElementById('root')!.contains(note)).toBe(false)
+  expect([note.style.left, note.style.top]).toEqual(['20px', '300px'])
+  bottom = 250
+  await act(() => document.body.dispatchEvent(new Event('scroll')))
+  expect(note.style.top).toBe('250px')
+  // A press on the text itself, to select it, does not close it.
+  await pointer('pointerdown', note.firstElementChild!, 'mouse')
+  expect(shown()).toBe('before costs')
+  vi.restoreAllMocks()
+})
+
 test('hint4: a tap only shows the note, a mouse click still opens the row', async () => {
   await tap(label())
   expect(opened).toBe(0)
