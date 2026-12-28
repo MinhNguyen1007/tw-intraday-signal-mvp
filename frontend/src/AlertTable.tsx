@@ -20,12 +20,13 @@ const WIDTHS = [8.8, 7.2, 6, 9.4, 9.1, 8.5, 6.8, 6.8, 9, 9, 11, 8.4]
 interface Props {
   alerts: readonly Alert[] // from top to bottom
   selected: string | null // an alert_id
+  arrived?: readonly string[] // the ids of those that are new
   onSelect: (alertId: string) => void
   t: Texts
 }
 
 /** One row for each alert. */
-export function AlertTable({ alerts, selected, onSelect, t }: Props) {
+export function AlertTable({ alerts, selected, arrived = [], onSelect, t }: Props) {
   return (
     <table className="alerts">
       <colgroup>
@@ -67,6 +68,7 @@ export function AlertTable({ alerts, selected, onSelect, t }: Props) {
             key={alert.alert_id}
             alert={alert}
             open={alert.alert_id === selected}
+            isNew={arrived.includes(alert.alert_id)}
             onOpen={() => onSelect(alert.alert_id)}
             t={t}
           />
@@ -110,7 +112,8 @@ function isReading(start: number): boolean {
  *
  * A narrow screen has no room for columns. Each cell then shows its data-label instead.
  */
-function Row({ alert, open, onOpen, t }: { alert: Alert; open: boolean; onOpen: () => void; t: Texts }) {
+function Row(props: { alert: Alert; open: boolean; isNew: boolean; onOpen: () => void; t: Texts }) {
+  const { alert, open, isNew, onOpen, t } = props
   const { symbol, side, timestamp_tst: time, simulation, verification_status: verdict } = alert
   const { status, entry_price, exit_price, gross_return_pct, net_return_pct } = simulation
   const report = verdict ?? t.reportStatus[alert.report_status]
@@ -119,7 +122,7 @@ function Row({ alert, open, onOpen, t }: { alert: Alert; open: boolean; onOpen: 
   const longOnly = status === 'NOT_SIMULATED' ? t.longOnly : null
   return (
     // The button takes the keyboard. Its click arrives here as well, like any other in the row.
-    <tr className={open ? 'open' : undefined} onClick={onOpen}>
+    <tr className={open ? 'open' : isNew ? 'new' : undefined} onClick={onOpen}>
       <td data-label="TST / ICT">
         {formatClock(time, 'TST')} <span className="ict">{formatClock(time, 'ICT')}</span>
       </td>

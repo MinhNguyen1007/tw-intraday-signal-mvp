@@ -4,6 +4,7 @@ import type { Picked } from './chart.ts'
 import { ChartPanel } from './ChartPanel.tsx'
 import type { View } from './feed.ts'
 import { formatCount } from './format.ts'
+import type { Alert } from './messages.ts'
 import { NewsStream } from './NewsStream.tsx'
 import { ReportPanel, useReport } from './ReportPanel.tsx'
 import { sceneOf } from './scene.ts'
@@ -12,10 +13,12 @@ import { type Language, TEXTS } from './texts.ts'
 
 type Tab = 'news' | 'report'
 
+const NEW_MS = 5_000 // so long a new alert is lit up. style.css knows it too.
+
 /** Symbols, chart and alerts, and next to them news and report. What is chosen in one part shows
  *  in all others, so it is kept here. */
 export function Results({ view, language }: { view: View; language: Language }) {
-  const { connection, alerts, market } = view
+  const { connection, replay, alerts, market } = view
   const t = TEXTS[language]
   const [symbol, setSymbol] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('news')
@@ -25,6 +28,7 @@ export function Results({ view, language }: { view: View; language: Language }) 
   const alert = alerts.find((row) => row.alert_id === opened?.alertId) ?? null
   const alertId = alert?.alert_id ?? null
   const { report, tryAgain } = useReport(alert, connection === 'LIVE')
+  const arrived = useArrived(alerts, replay !== null)
 
   const symbols = market?.symbols ?? []
   const news = market?.news ?? []
@@ -76,7 +80,14 @@ export function Results({ view, language }: { view: View; language: Language }) 
   return (
     <div className="results">
       <div className="main" ref={main}>
-        <SymbolPicker symbols={symbols} chosen={symbol} onChoose={setSymbol} t={t} />
+        <SymbolPicker
+          symbols={symbols}
+          chosen={symbol}
+          alerts={alerts}
+          arrived={arrived}
+          onChoose={setSymbol}
+          t={t}
+        />
         <ChartPanel scene={scene} onPick={pick} t={t} />
         <section className="panel">
           <h2>
@@ -86,7 +97,13 @@ export function Results({ view, language }: { view: View; language: Language }) 
             <p className="empty">{t.noAlerts}</p>
           ) : (
             // The newest on top, as in the news.
-            <AlertTable alerts={alerts.toReversed()} selected={alertId} onSelect={openAlert} t={t} />
+            <AlertTable
+              alerts={alerts.toReversed()}
+              selected={alertId}
+              arrived={arrived}
+              onSelect={openAlert}
+              t={t}
+            />
           )}
         </section>
       </div>
@@ -113,6 +130,24 @@ export function Results({ view, language }: { view: View; language: Language }) 
       </aside>
     </div>
   )
+}
+
+/** The ids of the alerts that came in during the last few seconds. */
+function useArrived(alerts: readonly Alert[], loaded: boolean): readonly string[] {
+  const known = useRef<string[] | null>(null) // null: what was there at first is not new
+  const [arrived, setArrived] = useState<readonly string[][]>([]) // all that came together
+
+  useEffect(() => {
+    if (!loaded) return
+    const ids = alerts.map((alert) => alert.alert_id)
+    const added = known.current ? ids.filter((id) => !known.current!.includes(id)) : []
+    known.current = ids
+    if (added.length === 0) return
+    setArrived((all) => [...all, added])
+    setTimeout(() => setArrived((all) => all.filter((each) => each !== added)), NEW_MS)
+  }, [alerts, loaded])
+
+  return arrived.flat()
 }
 
 function Tabs(props: {

@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
 import { type Root, createRoot } from 'react-dom/client'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { App } from './App.tsx'
 import type { ChartHandlers } from './chart.ts'
 import { Feed } from './feed.ts'
 import type { Market } from './messages.ts'
 import type { Scene } from './scene.ts'
+import css from './style.css?raw'
 import {
   FIRST_CANDLE,
   MARKET,
@@ -139,9 +140,9 @@ const hint = (element: HTMLElement) => element.closest('[aria-description]')?.ge
 test('symbol1: both symbols with price, change and volumes, as the server sends them', async () => {
   await open()
   const cards = all('.symbols label').map(words)
-  expect(cards[0]).toBe('2317 185.5 +0.27% Aggressive buy 37,500 Aggressive sell 38,500')
+  expect(cards[0]).toBe('2317 185.5 +0.27% Alerts 3 Aggressive buy 37,500 Aggressive sell 38,500')
   // 1,650 + 1,800 + 1,450 + 3,750 = 8,650 and 1,700 + 2,300 + 2,250 + 800 = 7,050
-  expect(cards[1]).toBe('2330 1,060 +0.95% Aggressive buy 8,650 Aggressive sell 7,050')
+  expect(cards[1]).toBe('2330 1,060 +0.95% Alerts 4 Aggressive buy 8,650 Aggressive sell 7,050')
 })
 
 test('symbol2: choosing a symbol changes the chart and nothing else', async () => {
@@ -169,6 +170,19 @@ test('symbol5: the change says against which price', async () => {
     'Against the previous close, 185',
     'Against the previous close, 1,050',
   ])
+})
+
+test('symbol6: every symbol says how many alerts it has so far', async () => {
+  await open(MARKET, [])
+  const counts = () => all('.symbols .raised').map((each) => each.textContent)
+  expect(counts()).toEqual(['Alerts 0', 'Alerts 0'])
+  await send('alert', SAMPLE_DAY[0]!) // 2330, while the chart shows 2317
+  expect(counts()).toEqual(['Alerts 0', 'Alerts 1'])
+  await send('alert', { ...SAMPLE_DAY[0]!, delivery_status: 'SENT' }) // the same one again
+  expect(counts()).toEqual(['Alerts 0', 'Alerts 1'])
+  await send('alert', SAMPLE_DAY[1]!)
+  expect(counts()).toEqual(['Alerts 1', 'Alerts 1'])
+  expect(find('.main h2 .count').textContent).toBe('2') // 1 + 1, the same as above the table
 })
 
 test('symbol4: the chosen symbol stays chosen when a new replay starts', async () => {
@@ -380,6 +394,79 @@ test('link6: new data keeps everything that is open', async () => {
   expect(highlighted().alerts).toEqual([FIRST_2330])
 })
 
+// --- A new alert lights up --------------------------------------------------
+
+describe('a new alert', () => {
+  beforeEach(() => void vi.useFakeTimers())
+  afterEach(() => void vi.useRealTimers())
+  const lit = () => ({
+    rows: all('.alerts tbody tr.new').map((each) => each.textContent!.slice(0, 8)),
+    symbols: all('.symbols label.new').map((each) => each.querySelector('.code')!.textContent),
+  })
+  const seconds = (count: number) => act(() => vi.advanceTimersByTime(count * 1000))
+  const DARK = { rows: [], symbols: [] }
+
+  test('new1: its row and its symbol light up for five seconds, and nothing else happens', async () => {
+    await open(MARKET, SAMPLE_DAY.slice(0, 1))
+    await send('alert', SAMPLE_DAY[2]!) // 2330, while the chart shows 2317
+    expect(lit()).toEqual({ rows: ['10:20:00'], symbols: ['2330'] })
+    expect(shownSymbol()).toBe('2317')
+    expect(tab()).toBe('News')
+    expect(openRows()).toEqual([])
+    seconds(4.9)
+    expect(lit()).toEqual({ rows: ['10:20:00'], symbols: ['2330'] })
+    seconds(0.2)
+    expect(lit()).toEqual(DARK)
+  })
+
+  test('new2: what was there when the page was opened does not light up', async () => {
+    await open()
+    expect(lit()).toEqual(DARK)
+    await send('alert', { ...SAMPLE_DAY[6]!, delivery_status: 'SENT' }) // only a change
+    expect(lit()).toEqual(DARK)
+  })
+
+  test('new3: each of two alerts has its own five seconds', async () => {
+    await open(MARKET, [])
+    await send('alert', SAMPLE_DAY[3]!)
+    seconds(3)
+    await send('alert', SAMPLE_DAY[4]!) // both are about 2317
+    expect(lit()).toEqual({ rows: ['11:40:00', '11:05:18'], symbols: ['2317'] })
+    seconds(3)
+    expect(lit()).toEqual({ rows: ['11:40:00'], symbols: ['2317'] })
+    seconds(3)
+    expect(lit()).toEqual(DARK)
+  })
+
+  test('new4: a new replay raises the same alerts, and they light up again', async () => {
+    await open()
+    await send('reset', { ...REPLAY, session_time_tst: null })
+    await sendMarket({ symbols: MARKET.symbols })
+    expect(lit()).toEqual(DARK)
+    await send('alert', SAMPLE_DAY[0]!)
+    expect(lit()).toEqual({ rows: ['09:15:10'], symbols: ['2330'] })
+  })
+
+  test('new5: what was missed while the connection was lost lights up too', async () => {
+    await open(MARKET, SAMPLE_DAY.slice(0, 1))
+    await act(async () => void socket.dispatchEvent(new Event('close')))
+    vi.stubGlobal('fetch', async (url: string) =>
+      new Response(JSON.stringify(url === '/market' ? { seq: 30, ...MARKET } : { seq: 30, replay: REPLAY, alerts: SAMPLE_DAY.slice(0, 3) })),
+    )
+    await act(async () => void vi.advanceTimersByTime(500))
+    await act(async () => void socket.dispatchEvent(new Event('open')))
+    expect(lit()).toEqual({ rows: ['10:20:00', '09:45:07'], symbols: ['2317', '2330'] })
+  })
+})
+
+test('new6: nothing blinks, and who has switched off motion sees no fading', () => {
+  const start = css.indexOf('@media (prefers-reduced-motion: no-preference) {')
+  const end = css.indexOf('\n}\n', start)
+  expect(css.slice(start, end)).toMatch(/:not\(\.new[^}]*transition/)
+  expect(css.slice(0, start) + css.slice(end)).not.toMatch(/animation|transition|@keyframes/)
+  expect(css).not.toContain('infinite')
+})
+
 // --- New alerts while somebody reads ----------------------------------------
 
 /** A page that is `start` high above its rows, seen through a window of this height. */
@@ -469,7 +556,7 @@ test('viet1: every new label is there in Vietnamese', async () => {
   await open()
   await click(find('button[lang="vi"]'))
   await click(symbol('2330'))
-  expect(words(all('.symbols label')[1]!)).toBe('2330 1,060 +0.95% Mua chủ động 8,650 Bán chủ động 7,050')
+  expect(words(all('.symbols label')[1]!)).toBe('2330 1,060 +0.95% Alert 4 Mua chủ động 8,650 Bán chủ động 7,050')
   expect(words(find('.readout'))).toBe(
     '09:15–09:20 TST Mở 1,055 Cao 1,060 Thấp 1,045 Đóng 1,060 Khối lượng 4,650 Mua 3,750 Bán 800 Không rõ 100',
   )
