@@ -12,16 +12,16 @@ MAX_WAITING = 256
 
 class Feed:
     def __init__(self):
-        self._queues = {}  # one for each browser, and whether it wants the market
+        self._queues = {}  # one for each browser, and the topic that it has asked for
 
-    def publish(self, seq: int, type_: str, data: dict, market: bool = False) -> None:
+    def publish(self, seq: int, type_: str, data: dict, topic: str | None = None) -> None:
         """Put a message in every queue. This never waits, however slow a browser is.
 
-        market: a message only for those who have asked for the market.
+        topic: a message only for those who have asked for this topic.
         """
         text = json.dumps({"seq": seq, "type": type_, "data": data})
-        for queue, wants_market in tuple(self._queues.items()):
-            if market and not wants_market:
+        for queue, wanted in tuple(self._queues.items()):
+            if topic and topic != wanted:
                 continue
             if queue.full():
                 self._cut_off(queue)
@@ -29,10 +29,10 @@ class Feed:
                 queue.put_nowait(text)
 
     @contextmanager
-    def subscribe(self, market: bool = False) -> Iterator[asyncio.Queue[str | None]]:
+    def subscribe(self, topic: str | None = None) -> Iterator[asyncio.Queue[str | None]]:
         """The messages from now on. None means: too slow, no more will come."""
         queue = asyncio.Queue(MAX_WAITING)
-        self._queues[queue] = market
+        self._queues[queue] = topic
         try:
             yield queue
         finally:

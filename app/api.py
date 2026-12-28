@@ -35,7 +35,7 @@ from app.bot import MockBot, TelegramBot, connect_bot
 from app.clock import Clock
 from app.llm import connect_llm, read_env
 from app.models import load_config
-from app.replay import AlreadyRunning, Replay
+from app.replay import MARKET_ONLY, MARKET_WITH_MINUTES, AlreadyRunning, Replay
 from app.report import LLM, Unavailable
 from app.store import Store
 
@@ -128,23 +128,30 @@ async def read_report(alert_id: str, replay: ReplayDep) -> dict:
 
 
 @router.get("/market")
-async def read_market(replay: ReplayDep) -> dict:
-    """Candles, volumes and news up to the session time of the replay, never after it."""
-    return replay.market()
+async def read_market(replay: ReplayDep, minute_candles: bool = False) -> dict:
+    """Candles, volumes and news up to the session time of the replay, never after it.
+
+    With ?minute_candles=true every symbol also has its candles of one minute.
+    """
+    return replay.market(minute_candles)
 
 
 @router.websocket("/ws/alerts")
-async def stream_alerts(websocket: WebSocket, replay: ReplayDep, market: bool = False) -> None:
+async def stream_alerts(
+    websocket: WebSocket, replay: ReplayDep, market: bool = False, minute_candles: bool = False
+) -> None:
     """Every change as {"seq", "type", "data"}, see the types in app/replay.py.
 
     The messages called `market` are only sent with ?market=true. They belong to GET /market
-    in the same way as the others belong to GET /alerts.
+    in the same way as the others belong to GET /alerts. With &minute_candles=true as well they
+    belong to GET /market?minute_candles=true.
 
     A browser opens this first and then loads GET /alerts. It ignores each message whose seq
     is not above the seq of that list. After a lost connection it does both again.
     """
+    topic = (MARKET_WITH_MINUTES if minute_candles else MARKET_ONLY) if market else None
     # Subscribe before accepting: once the browser sees the connection, it misses nothing.
-    with replay.feed.subscribe(market) as messages:
+    with replay.feed.subscribe(topic) as messages:
         await websocket.accept()
         sender = asyncio.create_task(_send_messages(websocket, messages))
         try:

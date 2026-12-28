@@ -41,7 +41,7 @@ from app.engine import (
     row_time,
 )
 from app.feed import Feed
-from app.market import NEWS_FIELDS, Market
+from app.market import NEWS_FIELDS, Market, without_minutes
 from app.models import Config
 from app.report import LLM, Unavailable, filter_news, write_report
 from app.store import Store
@@ -68,6 +68,10 @@ RESET = "reset"  # a new replay: its state, and alerts and market are empty agai
 REPLAY = "replay"  # the state of the replay
 ALERT = "alert"  # one row of the list, new or changed
 MARKET = "market"  # follows every REPLAY: the candles and news that are new or changed
+
+# Topics of the feed. A browser gets the messages called `market` in one of two forms, or none.
+MARKET_ONLY = "market"
+MARKET_WITH_MINUTES = "market with minutes"
 
 # The progress is sent at most this often, in real time. The day has over 2,000 ticks.
 PROGRESS_INTERVAL_SEC = 0.5
@@ -216,8 +220,9 @@ class Replay:
         ]
         return {"seq": self._seq, "replay": self.state(), "alerts": alerts}
 
-    def market(self) -> dict:
-        return {"seq": self._seq} | self._market.snapshot(self._session_time())
+    def market(self, minute_candles: bool = False) -> dict:
+        snapshot = self._market.snapshot(self._session_time())
+        return {"seq": self._seq} | (snapshot if minute_candles else without_minutes(snapshot))
 
     def report(self, alert_id: str) -> dict | None:
         """The report of an alert, its status and the cited news. None: no such alert."""
@@ -525,7 +530,9 @@ class Replay:
         if type_ == REPLAY:
             self._seq += 1
             changes = self._market.take_changes(self._session_time())
-            self.feed.publish(self._seq, MARKET, changes, market=True)
+            # The same change with the same seq. Every browser gets one of the two.
+            self.feed.publish(self._seq, MARKET, changes, topic=MARKET_WITH_MINUTES)
+            self.feed.publish(self._seq, MARKET, without_minutes(changes), topic=MARKET_ONLY)
         self._progress_sent_at = self._clock.now()
         self._progress_waits = False
 

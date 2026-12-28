@@ -14,6 +14,8 @@ from app.engine import BUY_AGGRESSIVE, SELL_AGGRESSIVE, TST, UNKNOWN, json_numbe
 from app.models import Tick
 
 CANDLE_MINUTES = 5
+# The candles of one minute, too. Only who asks for them gets them, see without_minutes.
+MINUTE_CANDLES = "minute_candles"
 
 NEWS_FIELDS = ("id", "timestamp_tst", "symbol", "language", "headline", "body")
 
@@ -60,28 +62,58 @@ class Candle:
         } | self.volume.as_json()
 
 
+class Candles:
+    """The candles of one length, oldest first. A period without any trade has none."""
+
+    def __init__(self, minutes: int, session: tuple[datetime, datetime]):
+        self._length = timedelta(minutes=minutes)
+        self._session = session
+        self._all = []
+        self._changed_from = 0  # the first candle that no message has told about
+
+    def add(self, tick: Tick) -> None:
+        start = self._start_of(tick.timestamp)
+        if not self._all or self._all[-1].start != start:
+            self._all.append(Candle(start, tick.price))
+        self._all[-1].add(tick)
+
+    def _start_of(self, moment: datetime) -> datetime:
+        opening, closing = self._session
+        # A tick at exactly 13:30:00 belongs to the session, so it goes into the last candle.
+        start = opening + (moment - opening) // self._length * self._length
+        return min(start, closing - self._length)
+
+    def as_json(self) -> list[dict]:
+        return [candle.as_json() for candle in self._all]
+
+    def take_changes(self) -> list[dict]:
+        changed = [candle.as_json() for candle in self._all[self._changed_from :]]
+        self._changed_from = len(self._all) - 1  # the last one can still grow
+        return changed
+
+
 class Symbol:
-    def __init__(self):
+    def __init__(self, session: tuple[datetime, datetime]):
         self.last = None  # the latest tick
         self.volume = Volume()
-        self.candles = []  # oldest first. A period without any trade has none.
-        self.changed_from = 0  # the first candle that no message has told about
+        self.candles = Candles(CANDLE_MINUTES, session)
+        self.minutes = Candles(1, session)
 
-    def add(self, tick: Tick, start: datetime) -> None:
-        if not self.candles or self.candles[-1].start != start:
-            self.candles.append(Candle(start, tick.price))
-        self.candles[-1].add(tick)
+    def add(self, tick: Tick) -> None:
+        self.candles.add(tick)
+        self.minutes.add(tick)
         self.volume.add(tick)
         self.last = tick
 
-    def as_json(self, name: str, first_candle: int = 0) -> dict:
+    def as_json(self, name: str, candles: list[dict], minutes: list[dict]) -> dict:
         return {
             "symbol": name,
             "prev_close": json_number(self.last.prev_close),
             "last_price": json_number(self.last.price),
             "change_pct": self._change_pct(),
             **self.volume.as_json(),
-            "candles": [candle.as_json() for candle in self.candles[first_candle:]],
+            "candles": candles,
+            MINUTE_CANDLES: minutes,
         }
 
     def _change_pct(self) -> int | float | None:
@@ -103,13 +135,17 @@ class Market:
 
     def add(self, tick: Tick) -> None:
         """Ticks must come in time order."""
-        symbol = self._symbols.setdefault(tick.symbol, Symbol())
-        symbol.add(tick, self._candle_start(tick.timestamp))
+        if tick.symbol not in self._symbols:
+            self._symbols[tick.symbol] = Symbol(self._session)
+        self._symbols[tick.symbol].add(tick)
         self._changed.add(tick.symbol)
 
     def snapshot(self, now: datetime | None) -> dict:
         """Everything that is known at this session time."""
-        symbols = [self._symbols[name].as_json(name) for name in sorted(self._symbols)]
+        symbols = [
+            symbol.as_json(name, symbol.candles.as_json(), symbol.minutes.as_json())
+            for name, symbol in sorted(self._symbols.items())
+        ]
         return self._as_json(now, symbols, self._published(now))
 
     def take_changes(self, now: datetime | None) -> dict:
@@ -119,8 +155,8 @@ class Market:
         symbols = []
         for name in sorted(self._changed):
             symbol = self._symbols[name]
-            symbols.append(symbol.as_json(name, symbol.changed_from))
-            symbol.changed_from = len(symbol.candles) - 1  # the last one can still grow
+            candles, minutes = symbol.candles.take_changes(), symbol.minutes.take_changes()
+            symbols.append(symbol.as_json(name, candles, minutes))
         self._changed.clear()
 
         published = self._published(now)
@@ -141,11 +177,14 @@ class Market:
     def _published(self, now: datetime | None) -> list[dict]:
         return [item for time, item in self._news if now and time <= now]
 
-    def _candle_start(self, moment: datetime) -> datetime:
-        opening, closing = self._session
-        length = timedelta(minutes=CANDLE_MINUTES)
-        # A tick at exactly 13:30:00 belongs to the session, so it goes into the last candle.
-        return min(opening + (moment - opening) // length * length, closing - length)
+
+def without_minutes(answer: dict) -> dict:
+    """The same snapshot or change without the candles of one minute."""
+    symbols = [
+        {name: value for name, value in symbol.items() if name != MINUTE_CANDLES}
+        for symbol in answer["symbols"]
+    ]
+    return answer | {"symbols": symbols}
 
 
 def _by_time(news: Iterable[dict]) -> list[tuple[datetime, dict]]:
