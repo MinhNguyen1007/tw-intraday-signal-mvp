@@ -22,10 +22,10 @@ The details behind the [README](README.md), which says what this project does an
    page goes to another tab only if you click one, an alert or a mark on the chart.
 2. Click an alert to see it on the chart with its net return, and to read its report. The newest
    alert is on top. A bar in **Summary** opens its alert too. The small labels in a report, `Alert`
-   or `N02`, lead to the source of a sentence. **Deselect**, above the chart, gives the alert up
-   again. Click a headline to read the news and to see its moment on the chart. The line above the
-   chart shows the candle of what you clicked last. News from before 09:00 has no candle, so its
-   line has dashes.
+   or `N02`, lead to the source of a sentence. **Deselect**, above the chart, clears the selection.
+   Click a headline to read the news and to see its moment on the chart. The line above the chart
+   shows the candle of what you clicked last. News from before 09:00 has no candle, so its line has
+   dashes.
 3. Point at a candle for its prices, at a trade for its net return, and at an underlined word for
    its meaning.
 4. Turn the mouse wheel on the chart to zoom, and drag it to see another part of the day. On a
@@ -92,11 +92,11 @@ it starts, so **start the server again** after every change: press Ctrl+C in its
 
 The line `LLM_PROVIDER=` in `.env` decides:
 
-| Value    | You need                                                                                 | Internet              | Key       | Result                                                                            |
-| -------- | ---------------------------------------------------------------------------------------- | --------------------- | --------- | --------------------------------------------------------------------------------- |
-| `gemini` | A Google account                                                                         | Yes                   | Yes, free | Most reports are written by the AI. The alert and its news are sent to Google     |
-| `ollama` | The free program Ollama and a model, 4 GB in all on Windows. Better with a graphics card | Only for the download | No        | A small AI on your own computer. It is slower, and most reports end as a template |
-| empty    | Nothing                                                                                  | No                    | No        | Python fills in a template for every report, marked `FALLBACK`                    |
+| Value    | You need                                                                                 | Internet              | Key       | Result                                                                                       |
+| -------- | ---------------------------------------------------------------------------------------- | --------------------- | --------- | -------------------------------------------------------------------------------------------- |
+| `gemini` | A Google account                                                                         | Yes                   | Yes, free | Most reports are written by the AI. The alert and its news are sent to Google                |
+| `ollama` | The free program Ollama and a model, 4 GB in all on Windows. Better with a graphics card | Only for the download | No        | A small model running on your own computer. It is slower, and most reports end as a template |
+| empty    | Nothing                                                                                  | No                    | No        | Python fills in a template for every report, marked `FALLBACK`                               |
 
 With any other value the server does not start.
 
@@ -123,8 +123,8 @@ the free tier. New accounts start there, and only setting up
 you send to improve its products. The number of requests is
 [limited](https://aistudio.google.com/docs/rate-limits) per minute and per day. Google does not
 publish the limits for this model, but shows [yours](https://aistudio.google.com/rate-limit) after
-you sign in. The day ends at midnight Pacific time. A replay sends 7 to 14 requests, and up to 42
-while Gemini is overloaded.
+you sign in. The daily limit resets at midnight Pacific time. A replay sends 7 to 14 requests, and
+up to 42 while Gemini is overloaded.
 
 #### Ollama
 
@@ -162,7 +162,7 @@ Ollama had to load the model first. The 60 seconds of an empty `LLM_TIMEOUT_SEC`
 
 ##### Ollama on Linux with Docker
 
-This has not been tried. Ollama listens on 127.0.0.1 only, where a container cannot reach it. The
+This has not been tested. Ollama listens on 127.0.0.1 only, where a container cannot reach it. The
 change below opens it to every computer in your network, unless a firewall blocks port 11434. A
 firewall can also block the container.
 
@@ -179,7 +179,7 @@ firewall can also block the container.
 
 Write its name after `GEMINI_MODEL=` ([all names](https://aistudio.google.com/docs/models)) or, after
 `ollama pull`, after `OLLAMA_MODEL=` ([all names](https://ollama.com/library)). Only the two models
-[in the README](README.md#turn-on-ai-and-telegram) have been measured. Another one may give more
+[in the README](README.md#enable-ai-and-telegram) have been measured. Another one may give more
 `FALLBACK` reports.
 
 #### Switch between the two
@@ -341,9 +341,9 @@ npm --prefix frontend test
 npm --prefix frontend test
 ```
 
-There are 1,318 Python tests, which take one to two minutes, and 643 tests of the dashboard. The
-README lists [the five groups that the task asks for](README.md#tests). These two are the same promise
-for the chart and the summary:
+There are 1,318 Python tests, which take one to two minutes, and 665 tests of the dashboard. The
+README lists [the five groups that the task asks for](README.md#tests). Two more groups check the
+same rule for the chart and the summary:
 
 | Group                                                            | File                                                                |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------- |
@@ -365,7 +365,7 @@ for the chart and the summary:
   before rounding. So the last digit of the average cost drag, -0.5664%, is not always net return
   minus gross return as shown, here -1.2063% and -0.6398%. A trade whose net return is shown as
   0.0000% counts as break-even.
-- One day of made-up data with five trades says nothing about how good the rules are.
+- One day of simulated data with five trades says nothing about how good the rules are.
 
 **Chart and news**
 
@@ -379,9 +379,10 @@ for the chart and the summary:
 - The change in percent compares the last price with the previous close in `data/ticks.csv`.
 - Buying and selling volume follow the rule of the alerts: at the ask or above is a buy, at the bid
   or below is a sell, and between the two is unknown.
-- The candles are not red and green, because Taiwan and the West use these two colors the other way
-  round. A hollow candle closed above its open, a dark one below. Blue is buying, orange is selling.
-  For the same reason gains and losses have no color of their own, only a plus or a minus.
+- The candles are not red and green, because these colors have opposite meanings in Taiwan and in
+  Western markets. A hollow candle closed above its open, a dark one below. Blue is buying, orange
+  is selling. For the same reason gains and losses have no color of their own, only a plus or a
+  minus.
 - News published before 09:00 is there from the start. News from after the session never appears.
 - The times on the chart are always Taiwan time, whatever the clock of your computer says.
 - After a restart of the server, the chart is built again from `data/ticks.csv`. If that file or
@@ -397,7 +398,7 @@ for the chart and the summary:
 - The LLM names the field behind each number. If it names the wrong field and copies that field's
   value, the mistake can pass, for example an exit price described as the entry price.
 - The number of `VERIFIED` reports changes from run to run, see
-  [the runs in the README](README.md#turn-on-ai-and-telegram).
+  [the runs in the README](README.md#enable-ai-and-telegram).
 - The titles of cited news come from the current `data/news.json`, not from the time of the report.
 
 **Running it**
@@ -407,5 +408,5 @@ for the chart and the summary:
 - There is no button to stop a replay. If the server stops during one, trades that were open keep
   `Open` in the column **Position** until the next replay.
 - If it is unclear whether a Telegram message arrived, it is marked `Failed` and not sent again.
-- Not tried: a Mac, a real phone, Firefox, Safari, and Ollama on Linux with Docker. Repeating a
+- Not tested: a Mac, a real phone, Firefox, Safari, and Ollama on Linux with Docker. Repeating a
   request after an HTTP 503 has worked with the real Gemini, and with Ollama only in the tests.
