@@ -185,7 +185,7 @@ test('lang3: the choice is remembered when the page is loaded again', async () =
 
   await reload()
   expect(pressed()).toEqual(['VI'])
-  expect(text()).toContain('Chưa có alert nào')
+  expect(text()).toContain('Chưa có cảnh báo nào')
   expect(document.documentElement.lang).toBe('vi')
 
   await choose('EN')
@@ -256,7 +256,7 @@ test('lang6: switching while a replay runs changes no number and no connection',
   expect(text()).toContain('TST (UTC+8) 10:15:28')
   expect(text()).toContain('ICT (UTC+7) 09:15:28')
   expect(text()).toContain('Tick sạch 1,666')
-  expect(text()).toContain('Alert 3')
+  expect(text()).toContain('Cảnh báo 3')
 
   await choose('EN')
   expect(text()).toContain('Clean ticks 1,666')
@@ -301,7 +301,7 @@ test('lang9: a problem that is already shown changes its language too', async ()
 
   await choose('VI')
   expect(find('.problem').textContent).toBe(
-    'Đang có replay khác chạy. Đợi chạy xong rồi thử lại.',
+    'Đang có lượt mô phỏng khác chạy. Đợi chạy xong rồi thử lại.',
   )
 })
 
@@ -470,7 +470,7 @@ test('empty1: without alerts the page says so in three words', async () => {
   expect(empty()).toBe('No alerts yet')
   expect(document.querySelector('table')).toBeNull()
   await choose('VI')
-  expect(empty()).toBe('Chưa có alert nào')
+  expect(empty()).toBe('Chưa có cảnh báo nào')
 
   await choose('EN')
   await sendReset()
@@ -612,8 +612,8 @@ test.each([
   ['NO_API_KEY', 'AI API key missing', 'Thiếu API key của AI'],
   ['NO_MODEL', 'AI model not set', 'Chưa chọn model AI'],
   ['LLM_TIMEOUT', 'AI service timed out', 'AI không trả lời kịp'],
-  ['LLM_ERROR', 'No usable AI answer', 'AI không trả lời hợp lệ'],
-  ['VERIFICATION_FAILED', 'AI draft failed the check', 'Bản nháp AI không đạt'],
+  ['LLM_ERROR', 'No valid AI response', 'AI không trả lời hợp lệ'],
+  ['VERIFICATION_FAILED', 'AI draft failed verification', 'Bản nháp AI không qua kiểm tra'],
   // A reason that a later server may add, and one that every object has.
   ['BAD_WEATHER', 'Unknown reason', 'Không rõ lý do'],
   ['toString', 'Unknown reason', 'Không rõ lý do'],
@@ -650,7 +650,7 @@ test.each([
   ['UNREACHABLE', 'No connection to Telegram, nothing sent.', 'Không kết nối được Telegram, tin chưa được gửi.'],
   ['UNCLEAR', 'Not confirmed by Telegram.', 'Telegram chưa xác nhận.'],
   ['SERVER_STOPPED', 'Server stopped before Telegram confirmed.', 'Server tắt trước khi Telegram xác nhận.'],
-  ['NEVER_SENT', 'Alert from an older version without Telegram.', 'Alert từ phiên bản cũ, chưa có Telegram.'],
+  ['NEVER_SENT', 'Alert from an older version without Telegram.', 'Cảnh báo từ phiên bản cũ, chưa có Telegram.'],
   ['LOG_NOT_WRITTEN', 'logs/bot_alerts.jsonl could not be written.', 'Không ghi được logs/bot_alerts.jsonl.'],
   // A reason that a later server may add, and one that every object has.
   ['BAD_WEATHER', 'Unknown reason', 'Không rõ lý do'],
@@ -719,7 +719,7 @@ test.each([
   ['WAITING_REPORT', 'Queued', 'Chờ đến lượt'],
   ['GENERATING', 'Writing', 'Đang viết'],
   ['FAILED', 'Failed · See the server log', 'Bị lỗi · Xem log của server'],
-  ['NO_REPORT', 'No report · Replay stopped before', 'Không có báo cáo · Replay dừng trước khi'],
+  ['NO_REPORT', 'No report · Replay stopped before', 'Không có báo cáo · Lượt mô phỏng dừng trước khi'],
 ])('state2: %s is named, and explained only if something went wrong', async (report_status, english, vietnamese) => {
   await open(FINISHED, [alertWith({ report_status, verification_status: null })])
   await clickRow(0)

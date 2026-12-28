@@ -149,21 +149,21 @@ test('glance6: how it is worked out, and what it cannot tell, stands in hidden n
   expect(notes()[0]).toMatch(/Simple average of closed trades, .*before rounding.*Small sample of simulated data, not a measure of strategy performance/)
   expect(find('#summary').textContent).not.toContain('strategy')
   await click(find('button[lang="vi"]'))
-  expect(notes()[0]).toMatch(/Trung bình cộng các giao dịch đã đóng, .*trước khi làm tròn.*Ít giao dịch, dữ liệu giả lập: không dùng để đánh giá chiến lược/)
+  expect(notes()[0]).toMatch(/Trung bình cộng các giao dịch đã đóng, .*trước khi làm tròn.*Ít giao dịch, dữ liệu mô phỏng: không dùng để đánh giá chiến lược/)
 })
 
-test('glance8: as long as nothing is sold, a few words stand where the trades will be', async () => {
-  const list = () => words(find('#summary .newest'))
+test('glance8: as long as nothing is sold, only the sentence says so, without a title over an empty list', async () => {
+  const list = () => [...all('#summary h3'), find('#summary .newest')].map(words)
   const held = alertWith({ alert_id: 'HELD' }, { status: 'OPEN', exit_price: null, net_return_pct: null })
   await open(IDLE, [], NO_SUMMARY)
-  expect(list()).toBe('No closed trades')
+  expect(list()).toEqual([''])
   await click(find('button[lang="vi"]'))
-  expect(list()).toBe('Không có giao dịch nào đã đóng')
+  expect(list()).toEqual([''])
   await click(find('button[lang="en"]'))
   await send('alert', held, { summary: { ...NO_SUMMARY, alerts: 1, buy_alerts: 1 } })
-  expect(list()).toBe('No closed trades') // one is bought, which is not a result
+  expect(list()).toEqual(['']) // one is bought, which is not a result
   await send('alert', SAMPLE_DAY[0]!, { summary: { ...NO_SUMMARY, alerts: 2, buy_alerts: 2, trades: 1, losses: 1 } })
-  expect(list()).toBe('09:15:10 2330 -1.5081%')
+  expect(list()).toEqual(['Net return by trade ( alert time , TST)', '09:15:10 2330 -1.5081%'])
 })
 
 test('glance7: in Vietnamese', async () => {
@@ -172,7 +172,7 @@ test('glance7: in Vietnamese', async () => {
   expect(find('#summary-tab').textContent!.trim()).toBe('Tổng kết')
   expect(find('.conclusion').textContent).toBe('Cả 5 giao dịch mô phỏng đều lỗ')
   expect(tiles()).toEqual([
-    'Alert 7 5 mua · 2 bán',
+    'Cảnh báo 7 5 mua · 2 bán',
     'Giao dịch có lãi 0 / 5',
     'Tỷ suất sinh lời ròng trung bình -1.2063%',
     'Báo cáo VERIFIED 0 / 7 Chưa cấu hình AI',

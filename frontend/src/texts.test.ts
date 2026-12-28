@@ -33,17 +33,20 @@ test('text2: English texts are English', () => {
   }
 })
 
-test('text3: the words of the trade are not translated', () => {
-  for (const word of ['tick', 'replay', 'alert']) {
-    for (const [name, english] of Object.entries(EN)) {
-      if (name === 'title') continue // the page has a Vietnamese name of its own, see title1
+test('text3: the words of the trade have one Vietnamese name each, and only tick keeps its own', () => {
+  for (const [word, name] of [['tick', 'tick'], ['replay', 'mô phỏng'], ['alert', 'cảnh báo']] as const) {
+    for (const [key, english] of Object.entries(EN)) {
       // "Start again" needs no "replay" in English, but where English has the word, so has
       // Vietnamese.
-      if (new RegExp(`\\b${word}`, 'i').test(english)) {
-        expect(VI[name]!.toLowerCase(), name).toContain(word)
-      }
+      if (new RegExp(`\\b${word}`, 'i').test(english)) expect(VI[key]!.toLowerCase(), key).toContain(name)
     }
   }
+  for (const [key, vietnamese] of Object.entries(VI)) {
+    expect(vietnamese.replaceAll('logs/bot_alerts.jsonl', ''), key).not.toMatch(/replay|alert/i)
+    // This word is for the messages of Telegram that are not sent.
+    if (key !== 'delivery.MOCK') expect(vietnamese, key).not.toMatch(/giả lập/i)
+  }
+  expect(VI['delivery.MOCK']).toBe('Giả lập')
 })
 
 test('text4: both languages say that the data is simulated and that this is no advice', () => {

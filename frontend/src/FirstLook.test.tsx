@@ -87,8 +87,8 @@ test('first1: before the first replay the place of the chart says what to press,
   expect(page()).not.toContain('No prices yet')
   await click('button[lang="vi"]')
   expect(lines()).toEqual([
-    'Bấm “Chạy replay” để chạy thử một ngày giao dịch mô phỏng.',
-    'Hệ thống tìm lệnh lớn và lệnh chia nhỏ, mô phỏng giao dịch cho từng alert mua, rồi viết báo cáo đã đối chiếu số liệu.',
+    'Bấm “Chạy mô phỏng” để tái hiện một ngày giao dịch.',
+    'Hệ thống tìm lệnh lớn và lệnh chia nhỏ, mô phỏng giao dịch cho từng cảnh báo mua, rồi viết báo cáo đã đối chiếu số liệu.',
     '60x: 4.5 phút · 300x: 54 giây · 600x: 27 giây',
   ])
 })

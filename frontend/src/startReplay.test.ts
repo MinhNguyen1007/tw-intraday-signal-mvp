@@ -65,9 +65,9 @@ test('start6: no message shows a code or the words of a program', async () => {
 })
 
 test.each([
-  [409, 'Đang có replay khác chạy. Đợi chạy xong rồi thử lại.'],
+  [409, 'Đang có lượt mô phỏng khác chạy. Đợi chạy xong rồi thử lại.'],
   [422, 'Nhập số lớn hơn 0, không có dấu phân cách, ví dụ 120.'],
-  [500, 'Không chạy được replay. Xem log của server.'],
+  [500, 'Không chạy được mô phỏng. Xem log của server.'],
 ])('start7: the answer %i in Vietnamese', async (status, sentence) => {
   serverAnswers(status)
   expect(await answerTo(60, 'vi')).toBe(sentence)

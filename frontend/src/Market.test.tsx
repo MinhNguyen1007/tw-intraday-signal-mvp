@@ -737,7 +737,7 @@ test('viet1: every new label is there in Vietnamese', async () => {
   await open()
   await click(find('button[lang="vi"]'))
   await click(symbol('2330'))
-  expect(words(all('.symbols label')[1]!)).toBe('2330 1,060 +0.95% Alert 4 Mua chủ động 8,650 Bán chủ động 7,050')
+  expect(words(all('.symbols label')[1]!)).toBe('2330 1,060 +0.95% Cảnh báo 4 Mua chủ động 8,650 Bán chủ động 7,050')
   expect(words(find('.readout'))).toBe(
     '09:15–09:20 TST Mở 1,055 Cao 1,060 Thấp 1,045 Đóng 1,060 Khối lượng 4,650 Mua 3,750 Bán 800 Không rõ 100',
   )

@@ -6,9 +6,10 @@
 // On the screen stand labels, numbers and states. What explains them is a hidden note, see
 // Note.tsx. Only something that went wrong has its reason in sight, and what to do about it.
 //
-// The same in both languages: stock codes, BUY and SELL, VERIFIED and FALLBACK, alert ids and
-// the way numbers are written. Vietnamese keeps the words tick, replay and alert, except in the name of
-// the page, and Gross and Net above their columns.
+// The same in both languages: stock codes, BUY and SELL as values, VERIFIED and FALLBACK, alert ids
+// and the way numbers are written. Vietnamese keeps the word tick, and Gross and Net above their
+// columns. An alert is "cảnh báo" and a replay "mô phỏng", as the data is. "Giả lập" is only for the
+// Telegram messages that are not sent.
 
 import { formatCount } from './format.ts'
 import { type Alert, signalRulesOf } from './messages.ts'
@@ -120,7 +121,6 @@ const en = {
   verifiedReports: 'VERIFIED reports',
   verifiedNote: 'All others use the template (FALLBACK)',
   netByTrade: 'Net return by trade',
-  noneClosed: 'No closed trades',
   alertTime: 'alert time',
   averageGross: 'Average gross return',
   averageGrossNote: 'Price change only, before costs',
@@ -132,7 +132,7 @@ const en = {
   news: 'News',
   newsAbout: 'News about',
   noNews: 'No news yet',
-  citedHere: 'Cited in the open report',
+  citedHere: 'Cited in the selected report',
 
   alerts: 'Alerts',
   alertsAbout: 'Alerts about',
@@ -191,8 +191,8 @@ const en = {
     NO_API_KEY: 'AI API key missing',
     NO_MODEL: 'AI model not set',
     LLM_TIMEOUT: 'AI service timed out',
-    LLM_ERROR: 'No usable AI answer',
-    VERIFICATION_FAILED: 'AI draft failed the check',
+    LLM_ERROR: 'No valid AI response',
+    VERIFICATION_FAILED: 'AI draft failed verification',
   },
   unknownReason: 'Unknown reason',
 
@@ -215,6 +215,7 @@ const en = {
     NEVER_SENT: 'Alert from an older version without Telegram. Start again to send it.',
     LOG_NOT_WRITTEN: 'logs/bot_alerts.jsonl could not be written. See the server log.',
   },
+  alertSource: 'Alert', // the short name of an alert below a sentence of its report
   source: 'Source',
   sources: 'Sources',
   noTitle: 'Title not available',
@@ -247,7 +248,7 @@ const vi: Texts = {
     FAILED: 'Bị lỗi',
     INTERRUPTED: 'Bị gián đoạn',
   },
-  interrupted: 'Server tắt khi replay đang chạy. Hãy chạy lại.',
+  interrupted: 'Server tắt khi đang chạy mô phỏng. Hãy chạy lại.',
   noReason: 'Không rõ lý do',
   reason: vietnameseReason,
 
@@ -255,14 +256,14 @@ const vi: Texts = {
   custom: 'Tự nhập',
   customSpeed: 'Tốc độ tự nhập',
   example: 'vd. 120',
-  start: 'Chạy replay',
+  start: 'Chạy mô phỏng',
   startAgain: 'Chạy lại',
   running: 'Đang chạy…',
   problems: {
     INVALID_SPEED: 'Nhập số lớn hơn 0, không có dấu phân cách, ví dụ 120.',
-    ALREADY_RUNNING: 'Đang có replay khác chạy. Đợi chạy xong rồi thử lại.',
+    ALREADY_RUNNING: 'Đang có lượt mô phỏng khác chạy. Đợi chạy xong rồi thử lại.',
     UNREACHABLE: 'Không kết nối được server. Kiểm tra server đã chạy chưa, rồi thử lại.',
-    NOT_STARTED: 'Không chạy được replay. Xem log của server.',
+    NOT_STARTED: 'Không chạy được mô phỏng. Xem log của server.',
   },
 
   counts: {
@@ -272,7 +273,7 @@ const vi: Texts = {
     dirtyNote: 'Đã loại: giá trị không hợp lệ hoặc ngoài giờ giao dịch',
     flagged: 'Tick bất thường',
     flaggedNote: 'Không dùng: giá vượt biên độ dao động trong ngày',
-    suppressed: 'Alert bị chặn',
+    suppressed: 'Cảnh báo bị chặn',
     suppressedNote: 'Cùng tín hiệu lặp lại trong thời gian chờ (cooldown)',
   },
 
@@ -287,12 +288,12 @@ const vi: Texts = {
   newRows: (count) => `${count} mới`,
   showMore: 'Xem thêm',
   moreSymbols: 'Mã khác',
-  newAlertFor: (symbols) => `Alert mới: ${symbols}`,
+  newAlertFor: (symbols) => `Cảnh báo mới: ${symbols}`,
 
   firstLook: {
-    start: (button) => `Bấm “${button}” để chạy thử một ngày giao dịch mô phỏng.`,
+    start: (button) => `Bấm “${button}” để tái hiện một ngày giao dịch.`,
     what:
-      'Hệ thống tìm lệnh lớn và lệnh chia nhỏ, mô phỏng giao dịch cho từng alert mua,' +
+      'Hệ thống tìm lệnh lớn và lệnh chia nhỏ, mô phỏng giao dịch cho từng cảnh báo mua,' +
       ' rồi viết báo cáo đã đối chiếu số liệu.',
   },
   seconds: (count) => `${count} giây`,
@@ -318,8 +319,8 @@ const vi: Texts = {
   unknown: 'Không rõ',
   up: 'Tăng',
   down: 'Giảm',
-  buyAlert: 'Alert BUY',
-  sellAlert: 'Alert SELL',
+  buyAlert: 'Cảnh báo mua',
+  sellAlert: 'Cảnh báo bán',
   simulatedBuy: 'Mua mô phỏng',
   simulatedBuyNote: 'Theo giá chào bán (ask) của tick kế tiếp, có thể cao hơn cây nến',
   simulatedSell: 'Bán mô phỏng',
@@ -329,12 +330,11 @@ const vi: Texts = {
   profitable: 'Giao dịch có lãi',
   averageNet: 'Tỷ suất sinh lời ròng trung bình',
   averageNote: 'Trung bình cộng các giao dịch đã đóng, tính trước khi làm tròn',
-  caution: 'Ít giao dịch, dữ liệu giả lập: không dùng để đánh giá chiến lược',
+  caution: 'Ít giao dịch, dữ liệu mô phỏng: không dùng để đánh giá chiến lược',
   verifiedReports: 'Báo cáo VERIFIED',
   verifiedNote: 'Còn lại là báo cáo theo mẫu (FALLBACK)',
   netByTrade: 'Tỷ suất sinh lời ròng từng giao dịch',
-  noneClosed: 'Không có giao dịch nào đã đóng',
-  alertTime: 'giờ alert',
+  alertTime: 'giờ cảnh báo',
   averageGross: 'Tỷ suất sinh lời gộp trung bình',
   averageGrossNote: 'Chỉ tính chênh lệch giá, chưa trừ chi phí',
   costs: 'Ảnh hưởng của chi phí (trung bình)',
@@ -347,9 +347,9 @@ const vi: Texts = {
   noNews: 'Chưa có tin',
   citedHere: 'Báo cáo đang mở trích dẫn',
 
-  alerts: 'Alert',
-  alertsAbout: 'Alert về',
-  noAlerts: 'Chưa có alert nào',
+  alerts: 'Cảnh báo',
+  alertsAbout: 'Cảnh báo về',
+  noAlerts: 'Chưa có cảnh báo nào',
   columns: {
     symbol: 'Mã',
     side: 'Chiều',
@@ -389,9 +389,9 @@ const vi: Texts = {
   },
   reportProblems: {
     FAILED: 'Xem log của server, rồi chạy lại',
-    NO_REPORT: 'Replay dừng trước khi đóng vị thế',
+    NO_REPORT: 'Lượt mô phỏng dừng trước khi đóng vị thế',
   },
-  chooseAlert: 'Chọn một alert',
+  chooseAlert: 'Chọn một cảnh báo',
   loading: 'Đang tải báo cáo…',
   loadingFailed: 'Không tải được báo cáo.',
   tryAgain: 'Thử lại',
@@ -404,7 +404,7 @@ const vi: Texts = {
     NO_MODEL: 'Chưa chọn model AI',
     LLM_TIMEOUT: 'AI không trả lời kịp',
     LLM_ERROR: 'AI không trả lời hợp lệ',
-    VERIFICATION_FAILED: 'Bản nháp AI không đạt',
+    VERIFICATION_FAILED: 'Bản nháp AI không qua kiểm tra',
   },
   unknownReason: 'Không rõ lý do',
 
@@ -424,9 +424,10 @@ const vi: Texts = {
     UNREACHABLE: 'Không kết nối được Telegram, tin chưa được gửi. Kiểm tra mạng của server.',
     UNCLEAR: 'Telegram chưa xác nhận. Kiểm tra trong chat. Không gửi lại, để tránh trùng.',
     SERVER_STOPPED: 'Server tắt trước khi Telegram xác nhận. Kiểm tra trong chat. Không gửi lại.',
-    NEVER_SENT: 'Alert từ phiên bản cũ, chưa có Telegram. Chạy lại để gửi.',
+    NEVER_SENT: 'Cảnh báo từ phiên bản cũ, chưa có Telegram. Chạy lại để gửi.',
     LOG_NOT_WRITTEN: 'Không ghi được logs/bot_alerts.jsonl. Xem log của server.',
   },
+  alertSource: 'Cảnh báo',
   source: 'Nguồn',
   sources: 'Các nguồn',
   noTitle: 'Không có tiêu đề',

@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { SIDES } from './AlertTable.tsx'
-import { formatClock, formatDate, formatPercent, formatPrice, groupThousands } from './format.ts'
+import { formatClock, formatDate, formatPercent, formatPrice, groupThousands, showReturns } from './format.ts'
 import { loadReport } from './loadReport.ts'
 import type { Alert, CitedNews, Report } from './messages.ts'
 import { languageOf } from './NewsStream.tsx'
@@ -10,9 +10,6 @@ import { Tile } from './Tile.tsx'
 
 /** What every report says, see LABEL in app/report.py. It is shown even before one is open. */
 const LABEL = 'Internal simulated research note, not trading advice.'
-
-/** The short name of an alert as a source. It is the same in both languages. */
-const ALERT = 'Alert'
 
 interface Props {
   alert: Alert | null // the one that is open
@@ -166,6 +163,11 @@ function Content({ report, alert, language }: { report: Report; alert: Alert; la
   news.delete(alertId)
   // A day without its dashes looks like a number, and so does a stock code.
   const noNumbers = [symbol, alert.timestamp_tst.slice(0, 10).replaceAll('-', '')]
+  const { gross_return_pct: gross, net_return_pct: net } = alert.simulation
+  // Only for reading: the report itself stays as the server has checked it.
+  const readable = ({ text, citations }: Report['claims'][number]) =>
+    // A sentence about the news alone has no return of the alert in it.
+    showReturns(groupThousands(text, noNumbers), citations.includes(alertId) ? [gross, net] : [])
 
   const goTo = (id: string) => {
     const sources = [...list.current!.querySelectorAll<HTMLElement>('[data-source]')]
@@ -179,11 +181,11 @@ function Content({ report, alert, language }: { report: Report; alert: Alert; la
       <ol className="claims" lang="en">
         {report.claims.map((claim, i) => (
           <li key={i}>
-            <p>{groupThousands(claim.text, noNumbers)}</p>
+            <p>{readable(claim)}</p>
             <p className="sources" lang={language}>
               {claim.citations.map((id) => (
                 <button key={id} type="button" title={t.source} onClick={() => goTo(id)}>
-                  {id === alertId ? ALERT : id}
+                  {id === alertId ? t.alertSource : id}
                 </button>
               ))}
             </p>
@@ -194,7 +196,7 @@ function Content({ report, alert, language }: { report: Report; alert: Alert; la
       <section className="source-list" ref={list}>
         <h3>{t.sources}</h3>
         <dl>
-          <Source id={alertId} name={ALERT}>
+          <Source id={alertId} name={t.alertSource}>
             <code>{alertId}</code>
           </Source>
         </dl>

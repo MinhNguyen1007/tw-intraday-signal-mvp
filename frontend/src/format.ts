@@ -86,11 +86,24 @@ export function formatPrice(price: number): string {
 
 /**
  * A sentence with commas in its whole numbers from five digits on: 1582500 becomes 1,582,500.
+ * One of four digits can be a year or a code, so it gets a comma only in front of "shares" or "TWD".
  * Ids, times and decimals stay. keep: what only looks like a number, such as a stock code.
  */
 export function groupThousands(text: string, keep: readonly string[]): string {
-  return text.replace(/(?<![\w.,:/+-])[1-9]\d{4,}(?!\w|[.,:/-]\d)/g, (number) =>
+  return text.replace(/(?<![\w.,:/+-])[1-9](?:\d{4,}(?!\w|[.,:/-]\d)|\d{3}(?=\s(?:shares|TWD)\b))/g, (number) =>
     keep.includes(number) ? number : number.replace(/\B(?=(\d{3})+$)/g, ','),
+  )
+}
+
+const RETURN = new Intl.NumberFormat('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 20 })
+
+/**
+ * A sentence with its returns written as in the table: -0.463% and -0.463 percent become -0.4630%.
+ * Only a number that is one of `returns` changes, so every other percentage stays as it is.
+ */
+export function showReturns(text: string, returns: readonly (number | null)[]): string {
+  return text.replace(/(?<![\w.,:/+-])([+-]?)(\d+(?:\.\d+)?)(?:\s?%|\spercent\b)/g, (all, sign: string, digits: string) =>
+    returns.includes(Number(sign + digits)) ? `${sign}${RETURN.format(Number(digits))}%` : all,
   )
 }
 

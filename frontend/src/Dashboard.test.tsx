@@ -224,8 +224,8 @@ test('viet1: the end of the sample day', () => {
   expect(text).toContain('Tick sạch 2,308') // not 2.308: numbers are written one way only
   expect(text).toContain('Tick lỗi 8')
   expect(text).toContain('Tick bất thường 2')
-  expect(text).toContain('Alert bị chặn 1')
-  expect(text).toContain('Alert 7')
+  expect(text).toContain('Cảnh báo bị chặn 1')
+  expect(text).toContain('Cảnh báo 7')
   expect(text).toContain('Nghiên cứu nội bộ · Dữ liệu mô phỏng · Không phải khuyến nghị giao dịch')
 })
 
@@ -236,7 +236,7 @@ test('viet2: every status has its name, and a reason only if something went wron
   expect(openInVietnamese({ replay: IDLE }).text).toContain('Sẵn sàng Tốc độ')
   expect(text({})).toContain('Đang chạy Tốc độ')
   expect(text({ status: 'FINISHED' })).toContain('Đã xong Tốc độ')
-  expect(text({ status: 'INTERRUPTED' })).toContain('Bị gián đoạn Server tắt khi replay đang chạy. Hãy chạy lại. Tốc độ')
+  expect(text({ status: 'INTERRUPTED' })).toContain('Bị gián đoạn Server tắt khi đang chạy mô phỏng. Hãy chạy lại. Tốc độ')
   expect(text({ status: 'FAILED', error: 'ticks.csv was not found' })).toContain(
     'Bị lỗi Không tìm thấy ticks.csv Tốc độ',
   )

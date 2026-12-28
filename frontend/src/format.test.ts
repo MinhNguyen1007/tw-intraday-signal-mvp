@@ -7,6 +7,7 @@ import {
   formatPrice,
   groupThousands,
   parseSpeed,
+  showReturns,
 } from './format.ts'
 
 afterEach(() => {
@@ -142,12 +143,18 @@ test.each([
   ['It was worth 1582500.', 'It was worth 1,582,500.'], // the end of a sentence is no decimal point
   ['(12000 shares, 1674000 TWD)', '(12,000 shares, 1,674,000 TWD)'],
   ['a 10000-share print', 'a 10,000-share print'],
-])('commas1: whole numbers from five digits on: %s', (text, expected) => {
+  ['bought at 1060 TWD, 9999 shares', 'bought at 1,060 TWD, 9,999 shares'], // from four digits on before a unit
+  ['It traded 1500 shares at 1055 TWD.', 'It traded 1,500 shares at 1,055 TWD.'],
+])('commas1: whole numbers from five digits on, before shares and TWD from four: %s', (text, expected) => {
   expect(groupThousands(text, [])).toBe(expected)
 })
 
 test.each([
-  ['four digits', 'bought at 1060 TWD, 9999 shares'],
+  ['four digits without a unit', 'bought at 1060, 9999 prints, 1500-share lots, in 2026'],
+  ['three digits', '500 shares at 999 TWD'],
+  ['four digits with decimals or a zero in front', '1055.5 TWD, 0050 shares'],
+  ['an id or a time before a unit', 'SPLIT-SELL-1081 shares, N1000 TWD, 09:1500 TWD, 2026-1223 shares'],
+  ['another word that begins like a unit', '1500 shareholders, 1060 TWDs'],
   ['commas that are there already', '1,582,500 TWD'],
   ['decimals', 'worth 12345.67 TWD, a rate of 0.001425'],
   ['an alert id', '2330-20261223T091510-LARGE-BUY-133'],
@@ -163,4 +170,36 @@ test.each([
 test('commas3: a stock code or a day can look like a number, so they are named', () => {
   const text = '910322 traded 910323 shares on 20261223'
   expect(groupThousands(text, ['910322', '20261223'])).toBe('910322 traded 910,323 shares on 20261223')
+  // The same goes for a code of four digits, even before a unit.
+  expect(groupThousands('2330 shares at 1060 TWD', ['2330'])).toBe('2330 shares at 1,060 TWD')
+})
+
+// --- The returns inside of a sentence ----------------------------------------
+
+// The alert from 12:30:09. JSON has no -0.4630, so the server sends -0.463, and so writes the LLM.
+const RETURNS = [-0.463, -1.0304]
+
+test.each([
+  ['Gross return was -0.463% and net return was -1.0304%.', 'Gross return was -0.4630% and net return was -1.0304%.'],
+  ['The gross return was -0.463 percent.', 'The gross return was -0.4630%.'],
+  ['a net return of -1.0304 percent, after costs', 'a net return of -1.0304%, after costs'],
+  ['(-0.4630%)', '(-0.4630%)'],
+])('returns1: a return of the alert has four decimals and a percent sign: %s', (text, expected) => {
+  expect(showReturns(text, RETURNS)).toBe(expected)
+})
+
+test('returns2: a gain and a zero too, with the sign that the sentence has', () => {
+  expect(showReturns('gross +0.37%, net 0 percent', [0.37, 0])).toBe('gross +0.3700%, net 0.0000%')
+  expect(showReturns('gross 0.37%, net -12%', [0.37, -12])).toBe('gross 0.3700%, net -12.0000%')
+})
+
+test.each([
+  ['a percentage of something else', 'Revenue rose 5 percent, or 12.5%.'],
+  ['a rounded return, because more decimals would be made up', 'Net return was -1.03% or -0.46 percent.'],
+  ['a number without its minus', 'The loss was 0.463%, or 1.0304 percent.'],
+  ['a longer number that ends like a return', '1-0.463%, 1.-0.463%, 10-1.0304 percent'],
+  ['a number that is no percentage', 'a rate of -0.463 and -1.0304 percentage points'],
+  ['ids, times and stock codes', '2330-20261223T123009-SPLIT-BUY-1808 in 2330 at 12:30:09 TST'],
+])('returns3: %s stays as it is', (_, text) => {
+  expect(showReturns(text, RETURNS)).toBe(text)
 })

@@ -1070,12 +1070,6 @@ fieldset:disabled input {
   font-weight: 400;
 }
 
-.summary .empty {
-  font-size: 0.87rem;
-  margin: 0;
-  padding-inline: 16px;
-}
-
 /* The rows share the columns of the list. Each is as wide as the longest text in it, whatever the
    font, and the line of zero stands in the same place in every row. */
 .bars {

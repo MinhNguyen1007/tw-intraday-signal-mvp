@@ -47,14 +47,15 @@ export function SummaryPanel({ summary, alerts, status, selected, onSelect, hidd
         </Tile>
       </dl>
 
-      <h3>
-        {t.netByTrade} <span>({t.alertTime}, TST)</span>
-      </h3>
+      {/* Without a closed trade the sentence at the top has said it all. */}
+      {sold.length > 0 && (
+        <h3>
+          {t.netByTrade} <span>({t.alertTime}, TST)</span>
+        </h3>
+      )}
       <NewestFirst ids={sold.map((alert) => alert.alert_id)} list="" reveal={null} t={t}>
         {(from, to) =>
-          sold.length === 0 ? (
-            <p className="empty">{t.noneClosed}</p>
-          ) : (
+          sold.length > 0 && (
             <ol className="bars">
               {sold.map((alert, i) => (
                 <Bar

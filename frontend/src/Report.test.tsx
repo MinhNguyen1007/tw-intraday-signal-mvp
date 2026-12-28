@@ -119,6 +119,12 @@ test('cite1: every sentence has its sources as short labels', async () => {
   expect(find('.claims').textContent).not.toContain(FIRST.alert_id)
 })
 
+test('cite5: in Vietnamese the alert has its Vietnamese name there too', async () => {
+  await show(FIRST, reportWith(), 'vi')
+  expect(all('.claims button').map((each) => each.textContent)).toEqual(['Cảnh báo', 'N02'])
+  expect(words(find('.source-list'))).toContain(`Cảnh báo ${FIRST.alert_id}`)
+})
+
 test('cite2: at the end stand the full ids, and title and time of the news', async () => {
   await show(FIRST)
   const list = words(find('.source-list'))
@@ -153,6 +159,35 @@ test('commas4: they are only added to what is shown, and never inside of an id',
   )
   expect(find('.source-list').textContent).toContain(FIRST.alert_id)
   expect(report.claims[0]!.text).toBe(text) // the report itself is what the server has checked
+})
+
+test('commas6: a report reads with commas, percent signs and four decimals, and is not changed itself', async () => {
+  const alert = SAMPLE_DAY[5]! // 12:30:09, gross -0.463, net -1.0304
+  const texts = [
+    `The signal ${alert.alert_id} covered 1500 shares of 2330 at 1080 TWD at 12:30:09 TST.`,
+    'The gross return was -0.463 percent and the net return was -1.0304%.',
+  ]
+  const report = reportWith({ claims: texts.map((text) => ({ text, citations: [alert.alert_id] })) })
+  await show(alert, report)
+  expect(all('.claims li > p:first-child').map(words)).toEqual([
+    `The signal ${alert.alert_id} covered 1,500 shares of 2330 at 1,080 TWD at 12:30:09 TST.`,
+    'The gross return was -0.4630% and the net return was -1.0304%.',
+  ])
+  expect(report.claims.map((claim) => claim.text)).toEqual(texts)
+})
+
+test('commas7: a percentage of the news stays, even if it is the same number as a return', async () => {
+  const claims = [
+    { text: 'Demand for 2330 fell by -0.9434 percent, orders by 5 percent.', citations: ['N02'] },
+    { text: 'Gross return was -0.9434 percent.', citations: [FIRST.alert_id] },
+  ]
+  const news = [{ id: 'N02', timestamp_tst: '2026-12-23T09:10:00+08:00', headline: '[Mock] 1500 shares, -0.9434 percent' }]
+  await show(FIRST, { ...reportWith({ claims }), news } as Report)
+  expect(all('.claims li > p:first-child').map(words)).toEqual([
+    'Demand for 2330 fell by -0.9434 percent, orders by 5 percent.',
+    'Gross return was -0.9434%.',
+  ])
+  expect(words(find('.source-list'))).toContain('[Mock] 1500 shares, -0.9434 percent')
 })
 
 test('commas5: a stock code with six digits is no number', async () => {
