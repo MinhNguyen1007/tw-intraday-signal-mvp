@@ -282,7 +282,8 @@ The README has [a diagram](README.md#how-it-works) of them, and
   change of the price from the clean ticks up to the session time, and lists the news published by
   then. The dashboard only draws what it gets.
 - **Summary** (`app/summary.py`): counts the alerts, trades and reports so far and works out the
-  averages. The sentence above them is a fixed pattern, not written by an LLM.
+  average net return, gross return and cost drag, which is net return minus gross return. The
+  sentence above them is a fixed pattern, not written by an LLM.
 - **Report** (`app/report.py`, LangGraph): keeps only news about the same stock that was
   published by the time of the alert, and lets the LLM write a draft.
 - **Check** (`app/verifier.py`): compares the numbers in every sentence with the alert (±0.01) and
@@ -307,7 +308,8 @@ The README has [a diagram](README.md#how-it-works) of them, and
 `GET /market?minute_candles=true` and `WS /ws/alerts?market=true&minute_candles=true` add the
 candles of one minute to every symbol, as `minute_candles`. `GET /alerts?summary=true` and
 `WS /ws/alerts?summary=true` add a `summary`: the counts and averages of the alerts so far. Without
-these options, all of them answer as before.
+these options, all of them answer as before. The status `IDLE`, before the first replay, is `READY`
+on the dashboard.
 
 ```powershell
 # Windows (PowerShell)
@@ -339,7 +341,7 @@ npm --prefix frontend test
 npm --prefix frontend test
 ```
 
-There are 1,318 Python tests, which take one to two minutes, and 637 tests of the dashboard. The
+There are 1,318 Python tests, which take one to two minutes, and 642 tests of the dashboard. The
 README lists [the five groups that the task asks for](README.md#tests). These two are the same promise
 for the chart and the summary:
 
@@ -354,13 +356,15 @@ for the chart and the summary:
 
 - A large print between bid and ask still raises an alert, with the side `UNKNOWN`. Large prints
   also count towards a split order.
-- Only `BUY` alerts are simulated. Every trade is sold before 13:30:00, so the one from 13:25:00
-  is held for less than 15 minutes. A tick at exactly 13:30:00 is valid but is not used to sell.
+- Only `BUY` alerts are simulated. Every trade is closed before 13:30:00, so the one from 13:25:00
+  has a holding period of less than 15 minutes. A tick at exactly 13:30:00 is valid but is not used
+  for an exit.
 - Prices more than 10% away from the previous close are counted as flagged and not used.
 - `data/ticks.csv` must contain one trading day, sorted by time.
 - The averages in the summary give every trade the same weight, whatever its size, and are taken
-  before rounding. So the last digit of the costs, -0.5664%, is not always net minus gross as shown,
-  here -1.2063% and -0.6398%. A trade that is shown as 0.0000% counts as neither won nor lost.
+  before rounding. So the last digit of the average cost drag, -0.5664%, is not always net return
+  minus gross return as shown, here -1.2063% and -0.6398%. A trade whose net return is shown as
+  0.0000% counts as break-even.
 - One day of made-up data with five trades says nothing about how good the rules are.
 
 **Chart and news**
@@ -391,7 +395,7 @@ for the chart and the summary:
 - A bare `2330` in a report about 2330 is always read as the stock symbol, so the wrong price in
   "bought at 2330" is not caught.
 - The LLM names the field behind each number. If it names the wrong field and copies that field's
-  value, the mistake can pass, for example a selling price described as the purchase price.
+  value, the mistake can pass, for example an exit price described as the entry price.
 - The number of `VERIFIED` reports changes from run to run, see
   [the runs in the README](README.md#turn-on-ai-and-telegram).
 - The titles of cited news come from the current `data/news.json`, not from the time of the report.
@@ -400,8 +404,8 @@ for the chart and the summary:
 
 - The server does not check who connects, so the port is open on 127.0.0.1 only. Another website can
   still read `/ws/alerts` and start a replay if your browser lets it reach this computer.
-- There is no button to stop a replay. If the server stops during one, open trades keep saying
-  `Holding` until the next replay.
+- There is no button to stop a replay. If the server stops during one, trades that were open keep
+  `Open` in the column **Position** until the next replay.
 - If it is unclear whether a Telegram message arrived, it is marked `Failed` and not sent again.
 - Not tried: a Mac, a real phone, Firefox, Safari, and Ollama on Linux with Docker. Repeating a
   request after an HTTP 503 has worked with the real Gemini, and with Ollama only in the tests.

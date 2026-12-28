@@ -8,8 +8,8 @@ order, and writes a short research report for each alert, with numbers that Pyth
 What came out of the sample day. All data is simulated, and nothing here is trading advice:
 
 - **7 alerts:** 5 buy and 2 sell.
-- **All 5 simulated trades lost money:** -1.2063% net on average, of which -0.6398% is the change of
-  the price and -0.5664% the costs.
+- **All 5 simulated trades closed at a loss:** the average net return is -1.2063% and the average
+  gross return -0.6398%. The average cost drag, net return minus gross return, is -0.5664%.
 - **7 of 7 reports are `VERIFIED`** in the run of this picture, where Gemini wrote them. Some
   other runs [had fewer](#turn-on-ai-and-telegram).
 
@@ -76,21 +76,21 @@ flowchart LR
 At 09:15:10, 1,500 shares of 2330 are bought at 1,055. That is 1,582,500 TWD, above the threshold
 of 1,000,000, so it is a large print.
 
-- **Buy** at the ask of the next tick, 09:15:12: 1,060.
-- **Sell** at the bid of the first tick at least 15 minutes later, 09:30:22: 1,050.
+- **Entry** at the ask of the next tick, 09:15:12: 1,060.
+- **Exit** at the bid of the first tick once the holding period of 15 minutes is over, 09:30:22: 1,050.
 - **Costs** from `config.json`: slippage 5 bps = 0.0005, commission 0.001425 × 0.6 = 0.000855 on
   each side, sell tax 0.003.
 
 ```
-gross    = sell / buy - 1
-         = 1050 / 1060 - 1                          = -0.9434%
+gross return = exit / entry - 1
+             = 1050 / 1060 - 1                          = -0.9434%
 
-paid     = buy  × (1 + slippage) × (1 + commission)
-         = 1060 × 1.0005 × 1.000855                 = 1061.4368
-received = sell × (1 - slippage) × (1 - commission - tax)
-         = 1050 × 0.9995 × 0.996145                 = 1045.4293
-net      = received / paid - 1
-         = 1045.4293 / 1061.4368 - 1                = -1.5081%
+paid         = entry × (1 + slippage) × (1 + commission)
+             = 1060 × 1.0005 × 1.000855                 = 1061.4368
+received     = exit × (1 - slippage) × (1 - commission - tax)
+             = 1050 × 0.9995 × 0.996145                 = 1045.4293
+net return   = received / paid - 1
+             = 1045.4293 / 1061.4368 - 1                = -1.5081%
 ```
 
 ## Turn on AI and Telegram
@@ -121,7 +121,7 @@ Do the setup [without Docker](GUIDE.md#run-without-docker) first. On Linux and M
 | ---------------------------------------------------------------- | ------------------------------------------------------------------- |
 | Dirty ticks and ticks outside the session                        | `tests/test_engine.py`, parts A and B                               |
 | Split orders in a sliding window, cooldown                       | `tests/test_engine.py`, parts H and I                               |
-| Buying at the next tick, gross and net against hand calculations | `tests/test_engine.py`, parts K and M                               |
+| Entry at the next tick, gross and net return calculated by hand  | `tests/test_engine.py`, parts K and M                               |
 | Blocking news from the future                                    | `tests/test_report.py`, part news; `tests/test_verifier.py`, part W |
 | Catching a changed number in an LLM draft                        | `tests/test_verifier.py`, part P; `tests/test_report.py`, part try  |
 
