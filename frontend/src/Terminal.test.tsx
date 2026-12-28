@@ -7,6 +7,7 @@ import type { ChartHandlers } from './chart.ts'
 import { Feed } from './feed.ts'
 import type { Candle } from './messages.ts'
 import type { Scene } from './scene.ts'
+import css from './style.css?raw'
 import { MARKET, SAMPLE_DAY, alertWith, answerFor, candle, newsItem, symbolWith } from './testData.ts'
 import type { View } from './view.ts'
 
@@ -558,6 +559,27 @@ test('live2: who looks back is left alone, and Latest returns', async () => {
   await click(tool('Latest'))
   expect(view()).toEqual({ from: 38, to: 68 })
   expect(tool('Latest')).toBeUndefined()
+})
+
+test('live4: Latest looks like something to press, not like something that is on', async () => {
+  const style = document.head.appendChild(document.createElement('style'))
+  style.textContent = css
+  await open(marketUntil(60))
+  await send('replay', { ...REPLAY, status: 'FINISHED' }) // until then the button to start is grey
+  act(() => chart().handlers.onZoom(9, 0))
+  const look = (name: string) => {
+    const { backgroundColor, borderColor, color } = getComputedStyle(tool(name)!)
+    return { backgroundColor, borderColor, color }
+  }
+  const [latest, on, off] = ['Latest', '5m', '1m'].map((name) => look(name))
+  expect(on!.backgroundColor).not.toBe(off!.backgroundColor) // the styles are really there
+  expect(latest!.backgroundColor).not.toBe(on!.backgroundColor)
+  expect(latest!.color).not.toBe(on!.color)
+  // The same as Start replay, the other button that makes something happen.
+  expect(latest!.backgroundColor).toBe(getComputedStyle(find('.control button')).backgroundColor)
+  // And who hears the page is told of 1m and 5m that they can be on, and of Latest nothing.
+  expect(tool('Latest')!.hasAttribute('aria-pressed')).toBe(false)
+  style.remove()
 })
 
 test('live3: a new replay begins with the whole session', async () => {

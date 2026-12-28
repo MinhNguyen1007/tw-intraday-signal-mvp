@@ -855,12 +855,25 @@ fieldset:disabled input {
   border-color: #9fb0c1;
 }
 
-.tools-of-chart button[aria-pressed='true'],
-.tools-of-chart .latest {
+/* What is on now. */
+.tools-of-chart button[aria-pressed='true'] {
   background: var(--accent-tint);
   border-color: var(--accent);
   color: var(--accent-dark);
   font-weight: 600;
+}
+
+/* Something to press, as filled as Start replay. */
+.tools-of-chart .latest {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.tools-of-chart .latest:hover {
+  background: var(--accent-dark);
+  border-color: var(--accent-dark);
 }
 
 .tools-of-chart button[aria-disabled='true'] {
