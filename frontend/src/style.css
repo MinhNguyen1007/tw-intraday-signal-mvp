@@ -32,6 +32,12 @@
   font: 15px/1.45 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', sans-serif;
 }
 
+/* These have a font of their own on every computer. */
+code,
+:lang(zh-Hant) {
+  font-size-adjust: none;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -45,6 +51,10 @@
 body {
   background: var(--page);
   color: var(--ink);
+  /* All sizes were chosen with Segoe UI, whose small letters are half as high as its font size. The
+     fonts of a Mac or of Linux have higher and wider ones: they are drawn smaller to match. Not in
+     :root, where the build would put it before `font`, which takes it away again. */
+  font-size-adjust: 0.5;
 }
 
 h1,
@@ -1066,27 +1076,36 @@ fieldset:disabled input {
   padding-inline: 16px;
 }
 
+/* The rows share the columns of the list. Each is as wide as the longest text in it, whatever the
+   font, and the line of zero stands in the same place in every row. */
 .bars {
+  display: grid;
+  grid-template-columns: max-content minmax(2.6em, max-content) minmax(0, 1fr) max-content;
+  column-gap: 10px;
+  font-size: 0.87rem;
   list-style: none;
   padding: 0;
 }
 
+.bars li,
+.bars button {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
 .bars button {
   --above: 3px; /* and below the text of a row */
-  display: grid;
-  grid-template-columns: max-content minmax(2.6em, max-content) minmax(0, 1fr) 5em;
   align-items: center;
-  column-gap: 10px;
-  width: 100%;
   background: none;
   border: 0;
   color: var(--ink);
   cursor: pointer;
   font: inherit;
-  font-size: 0.87rem;
   font-variant-numeric: tabular-nums;
   padding: var(--above) 16px;
   text-align: left;
+  white-space: nowrap;
 }
 
 .bars button:hover {
@@ -1152,6 +1171,7 @@ fieldset:disabled input {
 .sums dd {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 /* --- The report --- */
@@ -1385,7 +1405,7 @@ fieldset:disabled input {
 
 .alerts th,
 .alerts td {
-  padding: 2px 8px;
+  padding: 2px 5px;
   text-align: left;
   vertical-align: middle;
 }
@@ -1417,8 +1437,20 @@ fieldset:disabled input {
   font-variant-numeric: tabular-nums;
 }
 
-/* The times have two lines. "Waiting for exit" may need two as well, but must not be higher, or
-   the rows below would move whenever a trade goes on. */
+/* A number or a state is never broken over two lines. A smaller frame has no room for the longest
+   states, and there two lines are better than a table that is cut off. */
+.results .table {
+  container-type: inline-size;
+}
+
+@container (min-width: 860px) {
+  .alerts td:not(.signal) {
+    white-space: nowrap;
+  }
+}
+
+/* The times have two lines. A text that needs two as well must not be higher, or the rows below
+   would move whenever a trade goes on. */
 @media (min-width: 821px) {
   .alerts td:not(:first-child) {
     line-height: 1.1;
@@ -1736,16 +1768,6 @@ code {
   }
   .report .tiles {
     grid-template-columns: repeat(4, 1fr);
-  }
-  /* "Waiting for exit" fits on one line, with 1% from the first and the last column. */
-  .alerts col:first-child {
-    width: 8.2%;
-  }
-  .alerts col:nth-child(11) {
-    width: 12%;
-  }
-  .alerts col:last-child {
-    width: 8%;
   }
 }
 

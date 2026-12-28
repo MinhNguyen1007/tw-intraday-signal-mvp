@@ -13,9 +13,9 @@ export const SIDES: Record<Alert['side'], string> = {
 
 /**
  * The share of each column, in percent. Without it the columns would move whenever a trade or a
- * report changes its state.
+ * report changes its state. Each has room for its longest usual text, in both languages.
  */
-const WIDTHS = [8.8, 7.2, 6, 9.4, 9.1, 8.5, 6.8, 6.8, 9, 9, 11, 8.4]
+export const COLUMN_WIDTHS = [8.2, 6.8, 6.6, 8.7, 8.6, 11.2, 6.1, 5.9, 9, 9, 11.6, 8.3]
 
 interface Props {
   alerts: readonly Alert[] // from top to bottom
@@ -33,7 +33,7 @@ export function AlertTable(props: Props) {
   return (
     <table className="alerts">
       <colgroup>
-        {WIDTHS.map((width, i) => (
+        {COLUMN_WIDTHS.map((width, i) => (
           <col key={i} width={`${width}%`} />
         ))}
       </colgroup>
@@ -123,7 +123,9 @@ const Row = memo(function Row(props: {
       <td data-label={t.columns.side} className="strong">
         {SIDES[side]}
       </td>
-      <td data-label={t.columns.signal}>{t.rules[alert.rule_type]}</td>
+      <td data-label={t.columns.signal} className="signal">
+        {t.rules[alert.rule_type]}
+      </td>
       <td data-label={t.columns.shares} className="number">
         {formatCount(alert.signal.volume_shares)}
       </td>
