@@ -5,10 +5,13 @@ for every large or split order, simulates buying after each buy alert, and write
 research report for each alert. An LLM may write the report, but Python checks its numbers and
 sources before it is shown.
 
+The dashboard shows the day as it happens: a chart of the price, who is buying and who is
+selling, the news published so far, every alert with its simulated trade, and the reports.
+
 All data is made up. Nothing here is trading advice. The dashboard is in English and Vietnamese,
 the reports are in English only.
 
-![The dashboard after a full replay: tick counts, seven alerts with gross and net returns, and an open report](assets/dashboard.png)
+![The dashboard after a full replay: the chart of 2330 with its alerts and simulated trades, the seven alerts with gross and net returns, and an open report](assets/dashboard.png)
 
 <details>
 <summary>The open report in full</summary>
@@ -29,7 +32,8 @@ docker compose up --build
 
 1. When the log says `Application startup complete`, open http://127.0.0.1:8000/.
 2. Choose **600x** and press **Start replay**. It takes about half a minute, or 4.5 minutes at 60x.
-3. Click an alert to read its report.
+3. Click an alert to see it on the chart and read its report. Point at a candle for its prices, and
+   at an underlined word for its meaning.
 
 The result is the same every time:
 
@@ -270,10 +274,16 @@ flowchart LR
     alert --> report[Report workflow<br>LLM writes, Python checks]
     news[data/news.json] --> report
     report --> page
+    engine -- clean ticks --> market[Market so far<br>Python only]
+    news --> market
+    market --> page
 ```
 
 - **Engine** (`app/engine.py`): skips dirty ticks, detects large and split orders, applies the
   cooldown and simulates the trades. It gets one tick at a time, so it cannot see the future.
+- **Market** (`app/market.py`): builds the candles, the volumes and the change of the price from the
+  clean ticks up to the session time, and lists the news published by then. The dashboard only draws
+  what it gets.
 - **Report** (`app/report.py`, LangGraph): keeps only news about the same stock that was
   published by the time of the alert, and lets the LLM write a draft.
 - **Check** (`app/verifier.py`): compares the numbers in every sentence with the alert (±0.01) and
@@ -313,7 +323,9 @@ net      = received / paid - 1
 | `POST /replay/start`            | Starts a replay. Body: `{"speed": 600}`, or nothing for 60x. Answers 409 while one is running |
 | `GET /alerts`                   | State of the replay, tick counts and all alerts so far                                        |
 | `GET /alerts/{alert_id}/report` | The report, its `verification_status` and the cited news                                      |
+| `GET /market`                   | Candles, volumes, last prices and news, only up to the session time                           |
 | `WS /ws/alerts`                 | Sends every new alert and every change of a trade, report or message                          |
+| `WS /ws/alerts?market=true`     | Also sends what has changed in the market, at most twice a second                             |
 
 ```powershell
 # Windows (PowerShell)
@@ -325,7 +337,7 @@ Invoke-RestMethod -Method Post http://127.0.0.1:8000/replay/start -ContentType "
 curl -X POST http://127.0.0.1:8000/replay/start -H "Content-Type: application/json" -d '{"speed": 600}'
 ```
 
-http://127.0.0.1:8000/docs lists the three HTTP endpoints and lets you try them. That
+http://127.0.0.1:8000/docs lists the four HTTP endpoints and lets you try them. That
 page needs an internet connection.
 
 ## Tests
@@ -345,8 +357,8 @@ npm --prefix frontend test
 npm --prefix frontend test
 ```
 
-There are 1,236 Python tests, which take one to two minutes, and 310 tests of the dashboard. The
-five groups that the task asks for:
+There are 1,273 Python tests, which take one to two minutes, and 380 tests of the dashboard. The
+five groups that the task asks for, and the same promise for the chart:
 
 | Group                                                            | File                                                                |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------- |
@@ -355,6 +367,7 @@ five groups that the task asks for:
 | Buying at the next tick, gross and net against hand calculations | `tests/test_engine.py`, parts K and M                               |
 | Blocking news from the future                                    | `tests/test_report.py`, part news; `tests/test_verifier.py`, part W |
 | Catching a changed number in an LLM draft                        | `tests/test_verifier.py`, part P; `tests/test_report.py`, part try  |
+| No price, candle or news from the future on the dashboard        | `tests/test_market.py`, part future                                 |
 
 ## Assumptions and limitations
 
@@ -366,6 +379,22 @@ five groups that the task asks for:
   is held for less than 15 minutes. A tick at exactly 13:30:00 is valid but is not used to sell.
 - Prices more than 10% away from the previous close are counted as flagged and not used.
 - `data/ticks.csv` must contain one trading day, sorted by time.
+
+**Chart and news**
+
+- Only clean ticks count. Dirty and flagged ticks are in no candle, volume or price.
+- A candle covers five minutes and starts at a full one: 09:05:00 is the first second of the second
+  candle. The one exception is a tick at exactly 13:30:00, which belongs to the candle from 13:25,
+  so that a day has 54 candles. Five minutes without a tick leave a gap.
+- The change in percent compares the last price with the previous close in `data/ticks.csv`.
+- Buying and selling volume follow the rule of the alerts: at the ask or above is a buy, at the bid
+  or below is a sell, and between the two is unknown.
+- The candles are not red and green, because Taiwan and the West use these two colors the other way
+  round. A hollow candle closed above its open, a dark one below. Blue is buying, orange is selling.
+- News published before 09:00 is there from the start. News from after the session never appears.
+- The times on the chart are always Taiwan time, whatever the clock of your computer says.
+- After a restart of the server, the chart is built again from `data/ticks.csv`. If that file or
+  `data/news.json` no longer fits the last replay, there is no chart until the next one.
 
 **Reports**
 
@@ -385,6 +414,18 @@ five groups that the task asks for:
 - There is no button to stop a replay. If the server stops during one, open trades keep saying
   `Holding` until the next replay.
 - If it is unclear whether a Telegram message arrived, it is marked `Failed` and not sent again.
-- The dashboard shows losses in red. In Taiwan, red usually means that a price went up.
+- The table shows losses in red. In Taiwan, red usually means that a price went up.
 - Not tried: a Mac, Ollama on Linux with Docker, and repeating a request after a real HTTP 503. That
   was only tested with a simulated Gemini and Ollama.
+
+## Third-party notice
+
+The chart is drawn with [Lightweight Charts](https://github.com/tradingview/lightweight-charts) 5.4.0,
+under the Apache License 2.0. The logo next to its time axis links to TradingView, as the license
+asks.
+
+> TradingView Lightweight Charts™
+> Copyright (с) 2025 TradingView, Inc. https://www.tradingview.com/
+
+The licenses of all libraries in the built page are in `frontend/dist/licenses.md`, which the
+server offers at http://127.0.0.1:8000/licenses.md.
