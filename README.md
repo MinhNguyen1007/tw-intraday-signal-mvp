@@ -103,11 +103,11 @@ it starts, so **start the server again** after every change: press Ctrl+C in its
 
 The line `LLM_PROVIDER=` in `.env` decides:
 
-| Value    | You need                                                                 | Internet              | Key       | Result                                                                            |
-| -------- | ------------------------------------------------------------------------ | --------------------- | --------- | --------------------------------------------------------------------------------- |
-| `gemini` | A Google account                                                         | Yes                   | Yes, free | Most reports are written by the AI. The alert and its news are sent to Google     |
-| `ollama` | The free program Ollama and a 2 GB download, better with a graphics card | Only for the download | No        | A small AI on your own computer. It is slower, and most reports end as a template |
-| empty    | Nothing                                                                  | No                    | No        | Python fills in a template for every report, marked `FALLBACK`                    |
+| Value    | You need                                                                                 | Internet              | Key       | Result                                                                            |
+| -------- | ---------------------------------------------------------------------------------------- | --------------------- | --------- | --------------------------------------------------------------------------------- |
+| `gemini` | A Google account                                                                         | Yes                   | Yes, free | Most reports are written by the AI. The alert and its news are sent to Google     |
+| `ollama` | The free program Ollama and a model, 4 GB in all on Windows. Better with a graphics card | Only for the download | No        | A small AI on your own computer. It is slower, and most reports end as a template |
+| empty    | Nothing                                                                                  | No                    | No        | Python fills in a template for every report, marked `FALLBACK`                    |
 
 With any other value the server does not start.
 
@@ -139,7 +139,8 @@ while Gemini is overloaded.
 
 #### Ollama
 
-1. Install it. Windows and Mac: download it from https://ollama.com/download and open it. Linux:
+1. Install it. Windows (2.1 GB) and Mac: download it from https://ollama.com/download and open it.
+   Linux:
 
    ```
    curl -fsSL https://ollama.com/install.sh | sh
@@ -167,7 +168,8 @@ container and not your computer. `LLM_TIMEOUT_SEC` is the time for one answer in
 means 60, which can be too short for a slow computer.
 
 The reports are written one after the other and go on after the replay has ended. On a laptop with
-a 4 GB graphics card all seven took 4 minutes.
+a 4 GB graphics card all seven took 4 to 5 minutes. The first answer alone took 90 seconds, because
+Ollama had to load the model first. The 60 seconds of an empty `LLM_TIMEOUT_SEC` are too short there.
 
 ##### Ollama on Linux with Docker
 
@@ -193,7 +195,7 @@ below have been measured. Another one may give more `FALLBACK` reports.
 | Model                   | `VERIFIED` reports out of 7, one number for each full run                                    |
 | ----------------------- | -------------------------------------------------------------------------------------------- |
 | `gemini-3.5-flash-lite` | 6, 7, 2, 5, 7, 7, 6, 7 and 7. In the run with 2, five of eight requests failed with HTTP 503 |
-| `granite4:3b`           | 3, 1 and 2                                                                                   |
+| `granite4:3b`           | 3, 1, 2 and 3                                                                                |
 
 #### Switch between the two
 
@@ -436,7 +438,8 @@ five groups that the task asks for, and the same promise for the chart and the s
 **Reports**
 
 - The check compares numbers and sources, not the meaning. Advice without a number can pass,
-  although the prompt forbids it, and so can a report that leaves a number out.
+  although the prompt forbids it, and so can a report that leaves a number out. A sentence can also
+  cite the wrong news: in the last run with `granite4:3b`, two sentences in `VERIFIED` reports did.
 - A bare `2330` in a report about 2330 is always read as the stock symbol, so the wrong price in
   "bought at 2330" is not caught.
 - The LLM names the field behind each number. If it names the wrong field and copies that field's
