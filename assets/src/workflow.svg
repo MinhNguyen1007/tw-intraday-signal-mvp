@@ -14,10 +14,12 @@
     .place { fill: #ffffff; stroke: #101d2c; }
     .frame { fill: #ffffff; stroke: #8a97a4; }
     .line { fill: none; stroke: #3d5267; stroke-width: 1.8; marker-end: url(#tip); }
-    .badge { fill: #101d2c; }
-    .badge.empty { fill: #ffffff; stroke: #101d2c; }
+    /* The colors of the two badges on the dashboard, see style.css. */
+    .verified { fill: #e8f6ed; stroke: #a9d8b8; }
+    .verified + text { fill: #0d6a2e; }
+    .fallback { fill: #fdf4e0; stroke: #ecd29a; }
+    .fallback + text { fill: #7a4c05; }
     .badge + text { font-size: 14px; font-weight: 600; }
-    .white { fill: #ffffff; }
   </style>
   <defs>
     <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
@@ -88,7 +90,7 @@
   <path class="line" d="M656 236V318H253V416"/>
   <text class="soft middle" x="455" y="311">once its result is final</text>
   <path class="line" d="M776 445H826"/>
-  <rect class="badge" x="826" y="431" width="100" height="28" rx="14"/><text class="white middle" x="876" y="450">VERIFIED</text>
+  <rect class="badge verified" x="826" y="431" width="100" height="28" rx="14"/><text class="middle" x="876" y="450">VERIFIED</text>
   <path class="line" d="M737 562H826"/>
-  <rect class="badge empty" x="826" y="548" width="100" height="28" rx="14"/><text class="middle" x="876" y="567">FALLBACK</text>
+  <rect class="badge fallback" x="826" y="548" width="100" height="28" rx="14"/><text class="middle" x="876" y="567">FALLBACK</text>
 </svg>
