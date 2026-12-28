@@ -43,9 +43,9 @@ The result is the same every time:
 | ----------- | ----------- | ------------- | ----------------- | ------ |
 | 2,308       | 8           | 2             | 1                 | 7      |
 
-Without a `.env` file, every report is marked `FALLBACK`: a template that Python fills in. The
-summary then says `0 / 7` and `AI not configured`. The Telegram column says `Mock`: the messages are
-written to `logs/bot_alerts.jsonl`, not sent.
+Without a `.env` file, every report is marked `FALLBACK`: a report that Python writes from a
+template. The summary then says `0 / 7` and `AI not configured`. The Telegram column says `Mock`: the
+messages are written to `logs/bot_alerts.jsonl`, not sent.
 
 ## Start, stop and delete
 
@@ -96,7 +96,7 @@ The line `LLM_PROVIDER=` in `.env` decides:
 | -------- | ---------------------------------------------------------------------------------------- | --------------------- | --------- | -------------------------------------------------------------------------------------------- |
 | `gemini` | A Google account                                                                         | Yes                   | Yes, free | Most reports are written by the AI. The alert and its news are sent to Google                |
 | `ollama` | The free program Ollama and a model, 4 GB in all on Windows. Better with a graphics card | Only for the download | No        | A small model running on your own computer. It is slower, and most reports end as a template |
-| empty    | Nothing                                                                                  | No                    | No        | Python fills in a template for every report, marked `FALLBACK`                               |
+| empty    | Nothing                                                                                  | No                    | No        | Python writes every report from a template, marked `FALLBACK`                                |
 
 With any other value the server does not start.
 
