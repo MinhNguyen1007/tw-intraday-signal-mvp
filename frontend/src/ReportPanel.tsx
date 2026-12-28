@@ -127,7 +127,7 @@ function Trade({ alert, t }: { alert: Alert; t: Texts }) {
     </Tile>
   )
   const result = (label: string, note: string, percent: number | null) => (
-    <Tile label={<Note text={note}>{label}</Note>} value={percent === null ? null : formatPercent(percent)} sign={percent} />
+    <Tile label={<Note text={note}>{label}</Note>} value={percent === null ? null : formatPercent(percent)} isReturn />
   )
   return (
     <dl className="tiles">

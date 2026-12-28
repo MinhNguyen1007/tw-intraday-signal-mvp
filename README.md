@@ -426,6 +426,7 @@ five groups that the task asks for, and the same promise for the chart and the s
   or below is a sell, and between the two is unknown.
 - The candles are not red and green, because Taiwan and the West use these two colors the other way
   round. A hollow candle closed above its open, a dark one below. Blue is buying, orange is selling.
+  For the same reason gains and losses have no color of their own, only a plus or a minus.
 - News published before 09:00 is there from the start. News from after the session never appears.
 - The times on the chart are always Taiwan time, whatever the clock of your computer says.
 - After a restart of the server, the chart is built again from `data/ticks.csv`. If that file or
@@ -449,7 +450,6 @@ five groups that the task asks for, and the same promise for the chart and the s
 - There is no button to stop a replay. If the server stops during one, open trades keep saying
   `Holding` until the next replay.
 - If it is unclear whether a Telegram message arrived, it is marked `Failed` and not sent again.
-- The table shows losses in red. In Taiwan, red usually means that a price went up.
 - Not tried: a Mac, a real phone, Firefox, Safari, and Ollama on Linux with Docker. Repeating a
   request after an HTTP 503 has worked once with the real Gemini, and with Ollama only in the tests.
 

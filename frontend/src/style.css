@@ -19,7 +19,8 @@
   --caution: #96600a;
   --caution-tint: #fdf4e0;
   /* The chart, see chart.ts. Candles have no hue: in Taiwan red means up and green down, in the
-     West it is the other way round. Buy and sell have the same colors everywhere. */
+     West it is the other way round. For the same reason no gain or loss is red or green: it has
+     its sign, and the color of the candles. Buy and sell have the same colors everywhere. */
   --up: #ffffff;
   --down: #3d5267;
   --candle: #3d5267;
@@ -993,12 +994,12 @@ fieldset:disabled input {
   font-size: 0.8rem;
 }
 
-/* Every return has its sign as well, so the color is not needed to read it. */
-.tiles [data-sign='-1'] {
-  color: var(--bad);
-}
-.tiles [data-sign='1'] {
-  color: var(--good);
+/* Gains and losses alike. Only the sign tells them apart. */
+.alerts td.return,
+.tiles .return,
+.bars .number,
+.sums dd {
+  color: var(--candle);
 }
 
 /* --- The summary --- */
@@ -1082,14 +1083,13 @@ fieldset:disabled input {
   position: absolute;
   top: calc(50% - 5px);
   height: 10px;
+  background: var(--candle);
 }
 
 .bar[data-sign='-1'] {
-  background: var(--bad);
   border-radius: 4px 0 0 4px;
 }
 .bar[data-sign='1'] {
-  background: var(--good);
   border-radius: 0 4px 4px 0;
 }
 
@@ -1401,14 +1401,6 @@ fieldset:disabled input {
 .alerts .strong,
 .alerts td.return {
   font-weight: 600;
-}
-
-/* Every return has its sign as well, so the color is not needed to read it. */
-.alerts [data-sign='-1'] {
-  color: var(--bad);
-}
-.alerts [data-sign='1'] {
-  color: var(--good);
 }
 
 .alerts tbody tr {

@@ -37,7 +37,7 @@ export function SummaryPanel({ summary, alerts, status, selected, onSelect, hidd
         <Tile
           label={<Note text={`${t.averageNote}. ${t.caution}`}>{t.averageNet}</Note>}
           value={percent(summary?.average_net_pct)}
-          sign={summary?.average_net_pct}
+          isReturn
         />
         <Tile
           label={<Note text={t.verifiedNote}>{t.verifiedReports}</Note>}
@@ -84,7 +84,7 @@ export function SummaryPanel({ summary, alerts, status, selected, onSelect, hidd
 
 /**
  * One sold trade. A loss goes from zero to the left and a gain to the right, and the number has
- * its sign, so the color is not needed to tell them apart.
+ * its sign. Both have the same color.
  *
  * Drawn again only if something in it has changed: there may be hundreds.
  */

@@ -6,6 +6,7 @@ import { App } from './App.tsx'
 import type { ChartHandlers } from './chart.ts'
 import { Feed } from './feed.ts'
 import type { Scene } from './scene.ts'
+import css from './style.css?raw'
 import { MARKET, NO_SUMMARY, SAMPLE_DAY, SUMMARY, alertWith, answerFor } from './testData.ts'
 
 // The first tab: the whole day at a glance, and when it opens by itself.
@@ -161,6 +162,58 @@ test('glance7: in Vietnamese', async () => {
     'Báo cáo VERIFIED 0 / 7',
   ])
   expect(sums()).toEqual(['Biến động giá (gross trung bình) -0.6398%', 'Chi phí (net trừ gross) -0.5664%'])
+})
+
+// --- Gains and losses have no color ----------------------------------------
+
+/** Every rule of style.css with something red or green in it. */
+function redOrGreen(): string[] {
+  const rules = [...css.replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+  const variables = new Map([...css.matchAll(/(--[a-z-]+):\s*(#[0-9a-f]{6})/g)].map(([, name, hex]) => [name, hex!]))
+  const isRedOrGreen = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)) as [number, number, number]
+    const [most, least] = [Math.max(r, g, b), Math.min(r, g, b)]
+    if (most - least < 12) return false // a gray
+    const part = 60 / (most - least)
+    const hue = most === r ? (g - b) * part : most === g ? 120 + (b - r) * part : 240 + (r - g) * part
+    return Math.abs(hue) < 15 || (hue > 80 && hue < 170)
+  }
+  return rules
+    .filter(([, selector]) => !selector!.includes(':root'))
+    .filter(([, , body]) => {
+      const used = [...body!.matchAll(/var\((--[a-z-]+)\)/g)].map(([, name]) => variables.get(name!) ?? '')
+      return [...used, ...(body!.match(/#[0-9a-f]{6}/g) ?? [])].filter(Boolean).some(isRedOrGreen)
+    })
+    .map(([, selector]) => selector!.trim())
+}
+
+test('neutral1: red and green are only for states, never for a gain or a loss', () => {
+  expect(redOrGreen()).toEqual([
+    ".connection[data-connection='LIVE']::before",
+    ".status[data-status='FINISHED'] .name",
+    ".status[data-status='FAILED'] .name",
+    "fieldset input[aria-invalid='true']",
+    '.problem',
+    ".badge[data-verdict='VERIFIED']",
+    "[data-delivery='SENT']",
+    "[data-delivery='FAILED']",
+    '.problem',
+  ])
+})
+
+test('neutral2: every return has the dark color of the candles', () => {
+  const rule = css.match(/([^{}]*)\{\s*color: var\(--candle\);\s*\}/)
+  const selectors = rule![1]!.replace(/\/\*[^]*?\*\//g, '').split(',').map((each) => each.trim())
+  expect(selectors).toEqual(['.alerts td.return', '.tiles .return', '.bars .number', '.sums dd'])
+})
+
+test('neutral3: the returns in the table, the summary and the report', async () => {
+  await open(FINISHED, [alertWith({ alert_id: 'A' }, { gross_return_pct: 2, net_return_pct: 1.4 }), SAMPLE_DAY[0]!])
+  await click(row(1))
+  const shown = (selector: string) => all(selector).map((each) => each.textContent!.trim())
+  expect(shown('.alerts td.return')).toEqual(['-0.9434%', '-1.5081%', '+2.0000%', '+1.4000%'])
+  expect(shown('#summary .tiles .return')).toEqual(['-1.2063%'])
+  expect(shown('#report .tiles .return')).toEqual(['+2.0000%', '+1.4000%'])
 })
 
 // --- A bar for every sold trade ---------------------------------------------

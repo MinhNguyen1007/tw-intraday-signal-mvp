@@ -161,7 +161,7 @@ const Row = memo(function Row(props: {
 function Return(props: { label: string; percent: number | null; note: string | null }) {
   const { label, percent, note } = props
   return (
-    <td data-label={label} data-sign={Math.sign(percent ?? 0)} className="number return">
+    <td data-label={label} className="number return">
       {percent === null ? <Dash note={note} /> : formatPercent(percent)}
     </td>
   )
