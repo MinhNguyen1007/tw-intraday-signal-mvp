@@ -50,8 +50,20 @@ const PERCENT = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 20,
 })
 
+const CHANGE = new Intl.NumberFormat('en-US', {
+  signDisplay: 'exceptZero',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 20,
+})
+
 export function formatClock(time: string | null, zone: Zone): string {
   return time === null ? '--:--:--' : CLOCKS[zone].format(new Date(time))
+}
+
+/** The time that a candle covers, in TST: 09:15–09:20. */
+export function formatPeriod(start: string, minutes: number): string {
+  const end = new Date(Date.parse(start) + minutes * 60_000).toISOString()
+  return [start, end].map((time) => formatClock(time, 'TST').slice(0, 5)).join('–')
 }
 
 export function formatDate(time: string | null, language: Language): string {
@@ -69,6 +81,11 @@ export function formatPrice(price: number): string {
 /** A return that already is in percent, always with its sign. */
 export function formatPercent(percent: number): string {
   return `${PERCENT.format(percent)}%`
+}
+
+/** How far a price is from the close of yesterday, in percent. */
+export function formatChange(percent: number): string {
+  return `${CHANGE.format(percent)}%`
 }
 
 /** The speed somebody typed, or null if it is not a plain number above 0. */
