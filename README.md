@@ -1,26 +1,17 @@
 # Taiwan Intraday Signal Replay
 
-An internal research prototype. It replays one day of mock Taiwan stock ticks, raises an alert
-for every large or split order, simulates buying after each buy alert, and writes a short
-research report for each alert. An LLM may write the report, but Python checks its numbers and
-sources before it is shown.
+This project replays one day of made-up Taiwan stock trades, raises an alert for every large or split
+order, and writes a short research report for each alert, with numbers that Python has checked.
 
-The dashboard shows the day as it happens: a chart of the price, who is buying and who is
-selling, the news published so far, every alert with its simulated trade, the reports, and a
-summary of how the trades ended. On a computer all of it fits into the window, however many rows
-there are: the lists scroll inside their own frames.
+![The dashboard after a full replay: the summary with all five simulated trades, the chart of 2317 and the seven alerts](assets/dashboard.png)
 
-All data is made up. Nothing here is trading advice. The dashboard is in English and Vietnamese,
-the reports are in English only.
+What came out of the sample day. All data is simulated, and nothing here is trading advice:
 
-![The dashboard after a full replay: the chart of 2330 with its alerts and simulated trades, the seven alerts with gross and net returns, and an open report](assets/dashboard.png)
-
-<details>
-<summary>The open report in full</summary>
-
-<img src="assets/report.png" width="390" alt="A VERIFIED report: every sentence names its source, and the cited news is listed below">
-
-</details>
+- **7 alerts:** 5 buy and 2 sell.
+- **All 5 simulated trades lost money:** -1.2063% net on average, of which -0.6398% is the change of
+  the price and -0.5664% the costs.
+- **7 of 7 reports are `VERIFIED`** in the run of this picture, where Gemini wrote them. Other runs
+  [had fewer](#another-model).
 
 ## Quick start
 
@@ -32,28 +23,38 @@ cd tw-intraday-signal-mvp
 docker compose up --build
 ```
 
-1. When the log says `Open the dashboard: http://127.0.0.1:8000/`, hold Ctrl (Mac: Cmd) and click
-   that link.
-2. Choose **600x** and press **Start replay**. It takes about half a minute, or 4.5 minutes at 60x.
+When the log says `Open the dashboard`, open http://127.0.0.1:8000/.
+
+1. Choose **600x** and press **Start replay**. It takes about half a minute, or 4.5 minutes at 60x.
    At the end **Summary** opens and says how the simulated trades ended, unless you have clicked an
    alert, news or a tab in the meantime.
-3. Click an alert to see it on the chart with its net return, and to read its report. The newest
+2. Click an alert to see it on the chart with its net return, and to read its report. The newest
    alert is on top. A bar in **Summary** opens its alert too. The small labels in a report, `Alert`
    or `N02`, lead to the source of a sentence. **Deselect**, above the chart, gives the alert up
    again. Click a headline to read the news and to see its moment on the chart. The line above the
    chart shows the candle of what you clicked last. News from before 09:00 has no candle, so its
    line has dashes.
-4. Point at a candle for its prices, at a trade for its net return, and at an underlined word for
+3. Point at a candle for its prices, at a trade for its net return, and at an underlined word for
    its meaning.
-5. Turn the mouse wheel on the chart to zoom, and drag it to see another part of the day. On a
+4. Turn the mouse wheel on the chart to zoom, and drag it to see another part of the day. On a
    phone, use two fingers and one. **1m** and **5m** choose the length of a candle, **Fit** shows
    the whole session, and **Latest**, which is there when the newest candle is out of sight, goes
    back to it. If the page itself scrolls, because the window is small, hold Ctrl (Mac: Cmd) while
    you turn the wheel.
 
-Instead of the last command you can also double-click `start.cmd` on Windows, or run `./start.sh` on
-Linux or Mac: it starts the server in the background, opens the dashboard by itself and says how to
-stop the server.
+On a computer all of it fits into the window, however many rows there are: the lists scroll inside
+their own frames. The dashboard is in English and Vietnamese, the reports are in English only.
+
+<details>
+<summary>A report in full</summary>
+
+<img src="assets/report.png" width="560" alt="The VERIFIED report of the alert from 09:15:10: the trade in four figures, sentences with a label for their source, and the sources in full at the end">
+
+</details>
+
+Instead of `docker compose up --build` you can also double-click `start.cmd` on Windows, or run
+`./start.sh` on Linux or Mac: it starts the server in the background, opens the dashboard by itself
+and says how to stop the server.
 
 The result is the same every time:
 
@@ -62,8 +63,8 @@ The result is the same every time:
 | 2,308       | 8           | 2             | 1                 | 7      |
 
 Without a `.env` file, every report is marked `FALLBACK`: a template that Python fills in. The
-Telegram column says `Mock`: the messages are written to `logs/bot_alerts.jsonl`, not sent. The
-picture above was taken with Gemini switched on.
+summary then says `0 / 7` and `AI not configured`. The Telegram column says `Mock`: the messages are
+written to `logs/bot_alerts.jsonl`, not sent.
 
 Ctrl+C stops the server. The results stay in a Docker volume until you delete it:
 
@@ -189,10 +190,10 @@ Write its name after `GEMINI_MODEL=` ([all names](https://aistudio.google.com/do
 `ollama pull`, after `OLLAMA_MODEL=` ([all names](https://ollama.com/library)). Only the two models
 below have been measured. Another one may give more `FALLBACK` reports.
 
-| Model                   | `VERIFIED` reports out of 7, one number for each full run                                 |
-| ----------------------- | ----------------------------------------------------------------------------------------- |
-| `gemini-3.5-flash-lite` | 6, 7, 2, 5, 7, 7, 6 and 7. In the run with 2, five of eight requests failed with HTTP 503 |
-| `granite4:3b`           | 3, 1 and 2                                                                                |
+| Model                   | `VERIFIED` reports out of 7, one number for each full run                                    |
+| ----------------------- | -------------------------------------------------------------------------------------------- |
+| `gemini-3.5-flash-lite` | 6, 7, 2, 5, 7, 7, 6, 7 and 7. In the run with 2, five of eight requests failed with HTTP 503 |
+| `granite4:3b`           | 3, 1 and 2                                                                                   |
 
 #### Switch between the two
 
@@ -384,7 +385,7 @@ npm --prefix frontend test
 npm --prefix frontend test
 ```
 
-There are 1,316 Python tests, which take one to two minutes, and 596 tests of the dashboard. The
+There are 1,318 Python tests, which take one to two minutes, and 605 tests of the dashboard. The
 five groups that the task asks for, and the same promise for the chart and the summary:
 
 | Group                                                            | File                                                                |
@@ -451,7 +452,7 @@ five groups that the task asks for, and the same promise for the chart and the s
   `Holding` until the next replay.
 - If it is unclear whether a Telegram message arrived, it is marked `Failed` and not sent again.
 - Not tried: a Mac, a real phone, Firefox, Safari, and Ollama on Linux with Docker. Repeating a
-  request after an HTTP 503 has worked once with the real Gemini, and with Ollama only in the tests.
+  request after an HTTP 503 has worked with the real Gemini, and with Ollama only in the tests.
 
 ## Third-party notice
 
