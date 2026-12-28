@@ -3,25 +3,39 @@ import { type Picked, type PriceChart, createPriceChart } from './chart.ts'
 import { formatCount, formatPeriod, formatPrice } from './format.ts'
 import type { Candle } from './messages.ts'
 import { Note } from './Note.tsx'
-import type { Scene } from './scene.ts'
+import { type Scene, candleAt } from './scene.ts'
 import type { Texts } from './texts.ts'
 
 interface Props {
   scene: Scene | null // null: there is no price yet
   onPick: (mark: Picked) => void // a click on a mark
+  onDeselect: () => void // the open alert is no longer wanted
   t: Texts
 }
 
 /** Candles and volumes of one symbol, the figures of one candle, and what the signs mean. */
-export function ChartPanel({ scene, onPick, t }: Props) {
+export function ChartPanel({ scene, onPick, onDeselect, t }: Props) {
   const [hovered, setHovered] = useState<string | null>(null) // when that candle begins
+  const open = scene?.alerts.find((mark) => mark.open)
+
+  // A finger leaves no candle, as a mouse does. So a new choice has to end the old one.
+  const choice = `${scene?.symbol} ${open?.id}`
+  const [oldChoice, setOldChoice] = useState(choice)
+  if (choice !== oldChoice) {
+    setOldChoice(choice)
+    setHovered(null)
+  }
+
   const candles = scene?.candles ?? []
-  const candle = candles.find((each) => each.time_tst === hovered) ?? candles.at(-1)
+  const candle =
+    candles.find((each) => each.time_tst === hovered) ??
+    (open && candleAt(open.position, candles, scene!.session)) ??
+    candles.at(-1)
   return (
     <section className="panel chart">
       {scene && candle ? (
         <>
-          <Readout candle={candle} minutes={scene.session.candle_minutes} t={t} />
+          <Readout candle={candle} minutes={scene.session.candle_minutes} onDeselect={open && onDeselect} t={t} />
           <Plot scene={scene} onHover={setHovered} onPick={onPick} label={t.chartOf(scene.symbol)} />
           <Legend t={t} />
         </>
@@ -65,7 +79,13 @@ function Plot(props: {
   return <div className="plot" ref={place} role="img" aria-label={label} />
 }
 
-function Readout({ candle, minutes, t }: { candle: Candle; minutes: number; t: Texts }) {
+function Readout(props: {
+  candle: Candle
+  minutes: number
+  onDeselect?: () => void // missing: no alert is open on this chart
+  t: Texts
+}) {
+  const { candle, minutes, onDeselect, t } = props
   const prices = [
     [t.open, candle.open],
     [t.high, candle.high],
@@ -94,6 +114,11 @@ function Readout({ candle, minutes, t }: { candle: Candle; minutes: number; t: T
           <Note text={note}>{label}</Note> <b>{formatCount(value)}</b>
         </span>
       ))}
+      {onDeselect && (
+        <button type="button" onClick={onDeselect}>
+          {t.deselect}
+        </button>
+      )}
     </p>
   )
 }

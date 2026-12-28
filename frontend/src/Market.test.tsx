@@ -536,6 +536,91 @@ test('stay5: the chosen alert stays chosen, and its row is not opened again', as
   expect(highlighted().alerts).toEqual([FIRST_2330])
 })
 
+// --- The figures above the chart --------------------------------------------
+
+/** 2330 has gone on to 09:20, so the candle of the first alert is no longer the last one. */
+async function openLater() {
+  await open()
+  await click(symbol('2330'))
+  await sendMarket({ symbols: [symbolWith('2330', [candle('09:20', [1060, 1065, 1055, 1065])])] })
+}
+const shownPeriod = () => words(find('.readout')).slice(0, 11)
+const deselect = () => document.querySelector<HTMLButtonElement>('.readout button')
+const point = (time: string | null) =>
+  act(() => chart().handlers.onHover(time && `2026-12-23T${time}:00+08:00`))
+
+test('figures1: the mouse first, then the chosen alert, then the newest candle', async () => {
+  await openLater()
+  expect(shownPeriod()).toBe('09:20–09:25')
+  await click(row(FIRST_2330)) // 09:15:10
+  expect(shownPeriod()).toBe('09:15–09:20')
+  point('09:05')
+  expect(shownPeriod()).toBe('09:05–09:10')
+  point(null)
+  expect(shownPeriod()).toBe('09:15–09:20')
+  // It stays there while the replay goes on.
+  await sendMarket({ symbols: [symbolWith('2330', [candle('09:25', [1065, 1070, 1065, 1070])])] })
+  expect(shownPeriod()).toBe('09:15–09:20')
+})
+
+test('figures2: an alert can be given up, and then the newest candle is back', async () => {
+  await openLater()
+  expect(deselect()).toBeNull() // there is nothing to give up
+  await click(row(FIRST_2330))
+  expect(deselect()!.textContent).toBe('Deselect')
+  await click(deselect()!)
+  expect(shownPeriod()).toBe('09:20–09:25')
+  expect(openRows()).toEqual([])
+  expect(highlighted()).toEqual({ alerts: [], news: [] })
+  expect(tab()).toBe('News') // as before an alert was chosen
+  expect(find('.report').textContent).toContain('Select an alert')
+  expect(shownSymbol()).toBe('2330')
+  expect(deselect()).toBeNull()
+  // Who works with the keyboard goes on at the row, not at the top of the page.
+  expect(document.activeElement).toBe(row(FIRST_2330).querySelector('button'))
+})
+
+test('figures3: another symbol shows nothing of the chosen alert, and coming back shows it again', async () => {
+  await openLater()
+  await click(row(FIRST_2330))
+  await click(symbol('2317'))
+  expect(highlighted()).toEqual({ alerts: [], news: [] })
+  expect(shownPeriod()).toBe('09:15–09:20') // the newest candle of 2317
+  await sendMarket({ symbols: [symbolWith('2317', [candle('09:25', [186, 186, 185, 185])])] })
+  expect(shownPeriod()).toBe('09:25–09:30')
+  expect(deselect()).toBeNull()
+  expect(find('.report').textContent).toContain('2330 BUY') // its report can still be read
+
+  await click(symbol('2330'))
+  expect(highlighted().alerts).toEqual([FIRST_2330])
+  expect(shownPeriod()).toBe('09:15–09:20')
+})
+
+test('figures4: a candle chosen with a finger is forgotten with a new choice', async () => {
+  // A finger does not leave a candle as a mouse does, so without this it would stay for ever.
+  await openLater()
+  point('09:05')
+  await click(row(FIRST_2330))
+  expect(shownPeriod()).toBe('09:15–09:20')
+  point('09:05')
+  await click(deselect()!)
+  expect(shownPeriod()).toBe('09:20–09:25')
+  point('09:05')
+  await click(symbol('2317'))
+  expect(shownPeriod()).toBe('09:15–09:20') // the last one of 2317
+})
+
+test('figures5: an alert that is older than its candle on the page shows the newest one', async () => {
+  await open()
+  const later = { ...SAMPLE_DAY[0]!, alert_id: 'LATER', timestamp_tst: '2026-12-23T09:20:01+08:00' }
+  await send('alert', later) // its candle comes up to half a second later
+  await click(all('.alerts tbody tr')[0]!)
+  expect(shownPeriod()).toBe('09:15–09:20')
+  await sendMarket({ symbols: [symbolWith('2330', [candle('09:20', [1060, 1065, 1055, 1065])])] })
+  await sendMarket({ symbols: [symbolWith('2330', [candle('09:25', [1065, 1070, 1065, 1070])])] })
+  expect(shownPeriod()).toBe('09:20–09:25')
+})
+
 test('tab1: the arrow keys go from one tab to the other', async () => {
   await open()
   act(() => tabNamed('News').focus())
@@ -564,4 +649,5 @@ test('viet1: every new label is there in Vietnamese', async () => {
   await click(row(FIRST_2330))
   expect(tab()).toBe('Báo cáo')
   expect(item('N02').querySelector('.cited')!.textContent).toBe('Báo cáo đang mở trích dẫn')
+  expect(deselect()!.textContent).toBe('Bỏ chọn')
 })

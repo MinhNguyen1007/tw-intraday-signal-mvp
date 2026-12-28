@@ -60,6 +60,12 @@ export function Results({ view, language }: { view: View; language: Language }) 
     setNewsId(null)
     setTab('report')
   }
+  const deselect = () => {
+    // The button is about to vanish. The keyboard goes on from the row, and the page stays.
+    main.current!.querySelector<HTMLElement>('tr.open button')?.focus({ preventScroll: true })
+    setOpened(null)
+    setTab('news')
+  }
   const openNews = (item: { id: string; symbol: string } | null) => {
     setNewsId(item?.id ?? null)
     if (item) setSymbol(item.symbol)
@@ -88,7 +94,7 @@ export function Results({ view, language }: { view: View; language: Language }) 
           onChoose={setSymbol}
           t={t}
         />
-        <ChartPanel scene={scene} onPick={pick} t={t} />
+        <ChartPanel scene={scene} onPick={pick} onDeselect={deselect} t={t} />
         <section className="panel">
           <h2>
             {t.alerts} <span className="count">{formatCount(alerts.length)}</span>

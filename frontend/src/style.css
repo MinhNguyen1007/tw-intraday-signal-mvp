@@ -649,13 +649,18 @@ fieldset:disabled input {
   left: auto;
 }
 
+/* One line with the button too, or the chart would move whenever an alert is chosen. */
 .readout {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 14px;
+  gap: 0 10px;
   color: var(--soft);
   font-size: 0.87rem;
   font-variant-numeric: tabular-nums;
+}
+
+.readout button {
+  margin-left: auto;
 }
 
 .readout b {
@@ -1027,6 +1032,7 @@ fieldset:disabled input {
   margin-top: 6px;
 }
 
+.readout button,
 .report .empty button {
   background: none;
   border: 0;
@@ -1160,6 +1166,12 @@ code {
 }
 
 /* --- Narrow screens --- */
+
+@media (max-width: 1340px) {
+  .readout {
+    font-size: 0.8rem;
+  }
+}
 
 @media (max-width: 1240px) {
   .band .wide {

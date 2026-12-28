@@ -287,10 +287,11 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
   chart.subscribeClick((event) => {
     const mark = markUnder(event)
     if (mark) return handlers.onPick({ kind: mark.kind, id: mark.id })
-    // A finger does not hover, so a tap chooses the candle. The last one is what is shown anyway,
-    // and choosing none means that the next one takes its place when it begins.
+    // A finger does not hover, so a tap chooses the candle. Without an open alert the last one is
+    // shown anyway, and choosing none means that the next one takes its place when it begins.
     const candle = candleFrom(event.time)
-    handlers.onHover(candle && candle !== scene?.candles.at(-1) ? candle.time_tst : null)
+    const shownAnyway = candle === scene?.candles.at(-1) && !scene?.alerts.some((mark) => mark.open)
+    handlers.onHover(candle && !shownAnyway ? candle.time_tst : null)
   })
   let onMark = false
   chart.subscribeCrosshairMove((event) => {
