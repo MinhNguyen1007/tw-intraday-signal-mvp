@@ -283,23 +283,23 @@ def build_payload(trade: Trade, config: Config) -> dict:
         "rule_type": alert.rule_type,
         "timestamp_tst": alert.timestamp.isoformat(),
         "signal": {
-            "last_price": _json_number(alert.prints[-1].price),
-            "volume_shares": _json_number(sum(tick.volume_shares for tick in alert.prints)),
-            "notional_twd": _json_number(alert.notional_twd),
+            "last_price": json_number(alert.prints[-1].price),
+            "volume_shares": json_number(sum(tick.volume_shares for tick in alert.prints)),
+            "notional_twd": json_number(alert.notional_twd),
             "print_count": len(alert.prints),
         },
         "simulation": {
             "status": trade.status,
             "entry_time_tst": entry.timestamp.isoformat() if entry else None,
-            "entry_price": _json_number(entry.ask1) if entry else None,
+            "entry_price": json_number(entry.ask1) if entry else None,
             "exit_time_tst": exit_.timestamp.isoformat() if exit_ else None,
-            "exit_price": _json_number(exit_.bid1) if exit_ else None,
+            "exit_price": json_number(exit_.bid1) if exit_ else None,
             "exit_reason": trade.exit_reason,
             # The only rounding in the engine, done last.
-            "gross_return_pct": _json_number(round(gross, 4)) if exit_ else None,
-            "net_return_pct": _json_number(round(net, 4)) if exit_ else None,
+            "gross_return_pct": json_number(round(gross, 4)) if exit_ else None,
+            "net_return_pct": json_number(round(net, 4)) if exit_ else None,
         },
-        "params": {name: _json_number(value) for name, value in asdict(config).items()},
+        "params": {name: json_number(value) for name, value in asdict(config).items()},
     }
 
 
@@ -315,8 +315,10 @@ class Engine:
     def process(self, row: dict, line: int) -> list[dict]:
         """Return the full payload of every alert that is new or has just changed."""
         tick = self.cleaner.process(row, line)
-        if tick is None:
-            return []
+        return self.process_tick(tick) if tick else []
+
+    def process_tick(self, tick: Tick) -> list[dict]:
+        """The same for a tick that the cleaner has already let through."""
         trades = self.simulator.process(tick)
         trades += [self.simulator.add(alert) for alert in self.detector.process(tick)]
         return [build_payload(trade, self.config) for trade in trades]
@@ -326,7 +328,7 @@ class Engine:
         return [build_payload(trade, self.config) for trade in self.simulator.close_session()]
 
 
-def _json_number(value: Decimal | int) -> int | float:
+def json_number(value: Decimal | int) -> int | float:
     """JSON has no Decimal. 1500 stays 1500 and 185.5 stays 185.5."""
     return int(value) if value == int(value) else float(value)
 
