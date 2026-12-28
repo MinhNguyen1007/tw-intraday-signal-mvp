@@ -6,7 +6,9 @@ research report for each alert. An LLM may write the report, but Python checks i
 sources before it is shown.
 
 The dashboard shows the day as it happens: a chart of the price, who is buying and who is
-selling, the news published so far, every alert with its simulated trade, and the reports.
+selling, the news published so far, every alert with its simulated trade, and the reports. On a
+computer all of it fits into the window, however many rows there are: the lists scroll inside
+their own frames.
 
 All data is made up. Nothing here is trading advice. The dashboard is in English and Vietnamese,
 the reports are in English only.
@@ -37,6 +39,11 @@ docker compose up --build
    alert is on top. **Deselect**, above the chart, goes back to the newest candle.
 4. Point at a candle for its prices, at a trade for its net return, and at an underlined word for
    its meaning.
+5. Turn the mouse wheel on the chart to zoom, and drag it to see another part of the day. On a
+   phone, use two fingers and one. **1m** and **5m** choose the length of a candle, **Fit** shows
+   the whole session, and **Latest**, which is there when the newest candle is out of sight, goes
+   back to it. If the page itself scrolls, because the window is small, hold Ctrl (Mac: Cmd) while
+   you turn the wheel.
 
 Instead of the last command you can also double-click `start.cmd` on Windows, or run `./start.sh` on
 Linux or Mac: it starts the server in the background, opens the dashboard by itself and says how to
@@ -176,10 +183,10 @@ Write its name after `GEMINI_MODEL=` ([all names](https://aistudio.google.com/do
 `ollama pull`, after `OLLAMA_MODEL=` ([all names](https://ollama.com/library)). Only the two models
 below have been measured. Another one may give more `FALLBACK` reports.
 
-| Model                   | `VERIFIED` reports out of 7, one number for each full run                              |
-| ----------------------- | -------------------------------------------------------------------------------------- |
-| `gemini-3.5-flash-lite` | 6, 7, 2, 5, 7, 7 and 6. In the run with 2, five of eight requests failed with HTTP 503 |
-| `granite4:3b`           | 3, 1 and 2                                                                             |
+| Model                   | `VERIFIED` reports out of 7, one number for each full run                                 |
+| ----------------------- | ----------------------------------------------------------------------------------------- |
+| `gemini-3.5-flash-lite` | 6, 7, 2, 5, 7, 7, 6 and 7. In the run with 2, five of eight requests failed with HTTP 503 |
+| `granite4:3b`           | 3, 1 and 2                                                                                |
 
 #### Switch between the two
 
@@ -288,9 +295,9 @@ flowchart LR
 
 - **Engine** (`app/engine.py`): skips dirty ticks, detects large and split orders, applies the
   cooldown and simulates the trades. It gets one tick at a time, so it cannot see the future.
-- **Market** (`app/market.py`): builds the candles, the volumes and the change of the price from the
-  clean ticks up to the session time, and lists the news published by then. The dashboard only draws
-  what it gets.
+- **Market** (`app/market.py`): builds the candles of five minutes and of one, the volumes and the
+  change of the price from the clean ticks up to the session time, and lists the news published by
+  then. The dashboard only draws what it gets.
 - **Report** (`app/report.py`, LangGraph): keeps only news about the same stock that was
   published by the time of the alert, and lets the LLM write a draft.
 - **Check** (`app/verifier.py`): compares the numbers in every sentence with the alert (±0.01) and
@@ -334,6 +341,9 @@ net      = received / paid - 1
 | `WS /ws/alerts`                 | Sends every new alert and every change of a trade, report or message                          |
 | `WS /ws/alerts?market=true`     | Also sends what has changed in the market, at most twice a second                             |
 
+`GET /market?minute_candles=true` and `WS /ws/alerts?market=true&minute_candles=true` add the
+candles of one minute to every symbol, as `minute_candles`. Without it, both answer as before.
+
 ```powershell
 # Windows (PowerShell)
 Invoke-RestMethod -Method Post http://127.0.0.1:8000/replay/start -ContentType "application/json" -Body '{"speed": 600}'
@@ -364,7 +374,7 @@ npm --prefix frontend test
 npm --prefix frontend test
 ```
 
-There are 1,277 Python tests, which take one to two minutes, and 409 tests of the dashboard. The
+There are 1,299 Python tests, which take one to two minutes, and 500 tests of the dashboard. The
 five groups that the task asks for, and the same promise for the chart:
 
 | Group                                                            | File                                                                |
@@ -374,7 +384,7 @@ five groups that the task asks for, and the same promise for the chart:
 | Buying at the next tick, gross and net against hand calculations | `tests/test_engine.py`, parts K and M                               |
 | Blocking news from the future                                    | `tests/test_report.py`, part news; `tests/test_verifier.py`, part W |
 | Catching a changed number in an LLM draft                        | `tests/test_verifier.py`, part P; `tests/test_report.py`, part try  |
-| No price, candle or news from the future on the dashboard        | `tests/test_market.py`, part future                                 |
+| No price, candle or news from the future on the dashboard        | `tests/test_market.py` and `tests/test_minutes.py`, part future     |
 
 ## Assumptions and limitations
 
@@ -392,7 +402,10 @@ five groups that the task asks for, and the same promise for the chart:
 - Only clean ticks count. Dirty and flagged ticks are in no candle, volume or price.
 - A candle covers five minutes and starts at a full one: 09:05:00 is the first second of the second
   candle. The one exception is a tick at exactly 13:30:00, which belongs to the candle from 13:25,
-  so that a day has 54 candles. Five minutes without a tick leave a gap.
+  so that a day has 54 candles. Five minutes without a tick leave a gap. The same goes for the
+  candles of one minute: there are up to 270, and a tick at 13:30:00 belongs to the one from 13:29.
+- The chart shows between 30 minutes and the whole session, never anything before 09:00 or after
+  13:30. The scale of the prices fits the part in sight.
 - The change in percent compares the last price with the previous close in `data/ticks.csv`.
 - Buying and selling volume follow the rule of the alerts: at the ask or above is a buy, at the bid
   or below is a sell, and between the two is unknown.
@@ -422,8 +435,8 @@ five groups that the task asks for, and the same promise for the chart:
   `Holding` until the next replay.
 - If it is unclear whether a Telegram message arrived, it is marked `Failed` and not sent again.
 - The table shows losses in red. In Taiwan, red usually means that a price went up.
-- Not tried: a Mac, Ollama on Linux with Docker, and repeating a request after a real HTTP 503. That
-  was only tested with a simulated Gemini and Ollama.
+- Not tried: a Mac, a real phone, Firefox, Safari, and Ollama on Linux with Docker. Repeating a
+  request after an HTTP 503 has worked once with the real Gemini, and with Ollama only in the tests.
 
 ## Third-party notice
 
