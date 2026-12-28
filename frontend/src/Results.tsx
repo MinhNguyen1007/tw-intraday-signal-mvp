@@ -129,6 +129,7 @@ export function Results({ view, language }: { view: View; language: Language }) 
         />
         <ChartPanel
           scene={scene}
+          isFirst={replay?.status === 'IDLE'}
           goal={goal}
           minutes={minutes}
           onMinutes={setMinutes}

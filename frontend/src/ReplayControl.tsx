@@ -4,7 +4,7 @@ import type { Replay } from './messages.ts'
 import { type Problem, startReplay } from './startReplay.ts'
 import type { Texts } from './texts.ts'
 
-const PRESETS = ['60', '300', '600']
+export const PRESETS = ['60', '300', '600']
 const CUSTOM = 'custom'
 
 interface Choice {

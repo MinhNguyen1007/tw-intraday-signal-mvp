@@ -74,6 +74,15 @@ const en = {
   moreSymbols: 'More symbols',
   newAlertFor: (symbols: string) => `New alert: ${symbols}`,
 
+  firstLook: {
+    start: (button: string) => `Press ${button} to run one simulated trading day.`,
+    what:
+      'It finds large and split orders, simulates a trade for each buy alert,' +
+      ' and writes a checked report.',
+  },
+  seconds: (count: string) => `${count} s`,
+  minutes: (count: string) => `${count} min`,
+
   chartOf: (symbol: string) => `Price and volume of ${symbol}`,
   view: 'Part of the session',
   zoomIn: 'Zoom in',
@@ -267,6 +276,15 @@ const vi: Texts = {
   showMore: 'Xem thêm',
   moreSymbols: 'Mã khác',
   newAlertFor: (symbols) => `Alert mới: ${symbols}`,
+
+  firstLook: {
+    start: (button) => `Bấm “${button}” để chạy thử một ngày giao dịch mô phỏng.`,
+    what:
+      'Trang này tìm lệnh lớn và lệnh chia nhỏ, mô phỏng giao dịch cho từng alert mua,' +
+      ' rồi viết báo cáo đã đối chiếu số liệu.',
+  },
+  seconds: (count) => `${count} giây`,
+  minutes: (count) => `${count} phút`,
 
   chartOf: (symbol) => `Giá và khối lượng của ${symbol}`,
   view: 'Đoạn đang xem',

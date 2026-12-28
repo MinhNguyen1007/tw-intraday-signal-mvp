@@ -1,7 +1,7 @@
 // How things are written on the page. Nothing here calculates a result: every number comes
 // from the server. Only the date depends on the language.
 
-import type { Language } from './texts.ts'
+import type { Language, Texts } from './texts.ts'
 
 const TIME_ZONES = {
   TST: 'Asia/Taipei', // UTC+8
@@ -9,6 +9,12 @@ const TIME_ZONES = {
 }
 
 export type Zone = keyof typeof TIME_ZONES
+
+/** From when to when the shares are traded, see SESSION_OPEN and SESSION_CLOSE in app/engine.py. */
+export const SESSION: Record<Zone, readonly [open: string, close: string]> = {
+  TST: ['09:00', '13:30'],
+  ICT: ['08:00', '12:30'],
+}
 
 function clockOf(zone: Zone) {
   // Always with an explicit timezone. Without one, the browser would use the timezone of the
@@ -96,6 +102,18 @@ export function formatPercent(percent: number): string {
 /** How far a price is from the close of yesterday, in percent. */
 export function formatChange(percent: number): string {
   return `${CHANGE.format(percent)}%`
+}
+
+/** How long a replay of the whole session takes. */
+export function replaySeconds(speed: number): number {
+  const [open, close] = SESSION.TST.map((time) => Date.parse(`2000-01-01T${time}Z`)) as [number, number]
+  return (close - open) / 1000 / speed
+}
+
+/** 54 s, or from one minute on 4.5 min. */
+export function formatDuration(seconds: number, t: Texts): string {
+  const whole = Math.round(seconds)
+  return whole < 60 ? t.seconds(formatCount(whole)) : t.minutes(formatCount(Math.round(seconds / 6) / 10))
 }
 
 /** The speed somebody typed, or null if it is not a plain number above 0. */

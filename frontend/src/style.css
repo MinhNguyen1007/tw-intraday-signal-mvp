@@ -883,12 +883,42 @@ fieldset:disabled input {
   cursor: default;
 }
 
-.no-prices {
+.no-prices,
+.first-look {
   display: grid;
   place-items: center;
   flex: 1;
   min-height: 280px;
   color: var(--soft);
+}
+
+/* Three lines in the middle, also where the frame is very high. */
+.first-look {
+  align-content: center;
+  gap: 8px;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.first-look h2 {
+  color: var(--ink);
+  font-size: 1.33rem;
+}
+
+.first-look p {
+  max-width: 34rem;
+}
+
+.first-look .times {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+/* A time is never parted from its speed. */
+.first-look .times span {
+  white-space: nowrap;
 }
 
 /* --- Summary, news and report --- */

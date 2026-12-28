@@ -1,5 +1,5 @@
 import type { View } from './feed.ts'
-import { type Zone, formatClock, formatCount, formatDate } from './format.ts'
+import { SESSION, type Zone, formatClock, formatCount, formatDate } from './format.ts'
 import type { Alert, Replay } from './messages.ts'
 import { Note } from './Note.tsx'
 import { ReplayControl } from './ReplayControl.tsx'
@@ -54,8 +54,8 @@ export function Dashboard({ view, language, onLanguage }: Props) {
               </div>
               <div>
                 <dt>{t.session}</dt>
-                <dd>09:00–13:30 TST</dd>
-                <dd>08:00–12:30 ICT</dd>
+                <dd>{`${SESSION.TST.join('–')} TST`}</dd>
+                <dd>{`${SESSION.ICT.join('–')} ICT`}</dd>
               </div>
             </dl>
           </div>

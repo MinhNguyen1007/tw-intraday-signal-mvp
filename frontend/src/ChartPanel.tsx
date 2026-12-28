@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { type Picked, type PriceChart, createPriceChart } from './chart.ts'
+import { FirstLook } from './FirstLook.tsx'
 import { formatCount, formatPeriod, formatPrice } from './format.ts'
 import type { Candle } from './messages.ts'
 import { Note } from './Note.tsx'
@@ -30,6 +31,7 @@ export interface Goal {
 
 interface Props {
   scene: Scene | null // null: there is no price yet
+  isFirst: boolean // no replay was ever started
   goal: Goal | null // a new object asks again
   minutes: CandleMinutes
   onMinutes: (minutes: CandleMinutes) => void
@@ -39,7 +41,7 @@ interface Props {
 }
 
 /** Candles and volumes of one symbol, the figures of one candle, and what the signs mean. */
-export function ChartPanel({ scene, goal, minutes, onMinutes, onPick, onDeselect, t }: Props) {
+export function ChartPanel({ scene, isFirst, goal, minutes, onMinutes, onPick, onDeselect, t }: Props) {
   const [hovered, setHovered] = useState<string | null>(null) // when that candle begins
   const open = scene?.alerts.find((mark) => mark.open)
   const { day, view, change } = useView(scene, goal)
@@ -92,6 +94,8 @@ export function ChartPanel({ scene, goal, minutes, onMinutes, onPick, onDeselect
             />
           </div>
         </>
+      ) : isFirst ? (
+        <FirstLook t={t} />
       ) : (
         <p className="no-prices">{t.noPrices}</p>
       )}

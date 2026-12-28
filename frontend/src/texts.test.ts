@@ -10,7 +10,7 @@ function all(texts: object, path = ''): Record<string, string> {
     Object.entries(texts).flatMap(([name, value]): [string, string][] => {
       const key = path + name
       if (typeof value === 'object') return Object.entries(all(value, `${key}.`))
-      return [[key, typeof value === 'function' ? value('600') : value]]
+      return [[key, typeof value === 'function' ? value('600', '600', '600', '600') : value]]
     }),
   )
 }
@@ -58,11 +58,17 @@ test('text5: no problem shows a code or the words of a program', () => {
   }
 })
 
+// The only texts that may be longer than a label, each with its own limit.
+const LONGER: Record<string, number> = {
+  'firstLook.what': 120, // seen once, before the first replay
+}
+
 test('text8: a text is a label or a short sentence, not a lesson', () => {
   // The longest ones say why a message failed and what to do about it.
   for (const texts of [EN, VI]) {
     for (const [name, text] of Object.entries(texts)) {
-      expect(text.length, `${name}: ${text}`).toBeLessThanOrEqual(name.startsWith('deliveryErrors') ? 125 : 75)
+      const limit = LONGER[name] ?? (name.startsWith('deliveryErrors') ? 125 : 75)
+      expect(text.length, `${name}: ${text}`).toBeLessThanOrEqual(limit)
     }
   }
 })
