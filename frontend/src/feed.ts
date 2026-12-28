@@ -10,6 +10,7 @@
 
 import {
   type Alert,
+  type Candle,
   type Market,
   type Message,
   type Replay,
@@ -42,10 +43,11 @@ export class Feed {
   #listeners = new Set<() => void>()
   #failures = 0 // in a row
   #disconnect = () => {}
-  #wantsMarket: boolean
+  #query: string | null // of everything about the market. null: this feed does not ask for it.
 
-  constructor({ market = false } = {}) {
-    this.#wantsMarket = market
+  /** minuteCandles: with the market also its candles of one minute. */
+  constructor({ market = false, minuteCandles = false } = {}) {
+    this.#query = market ? (minuteCandles ? 'minute_candles=true' : '') : null
     if (market) this.#view = { ...this.#view, market: null }
   }
 
@@ -71,7 +73,7 @@ export class Feed {
   #connect(): void {
     const ended = new AbortController() // stops everything that belongs to this connection
     const { signal } = ended
-    const socket = new WebSocket(socketUrl(this.#wantsMarket))
+    const socket = new WebSocket(socketUrl(this.#query))
     let early: Message[] | null = [] // null once everything is loaded
     const seq = { alerts: 0, market: 0 } // up to which change each of the two is complete
 
@@ -111,7 +113,9 @@ export class Feed {
     const load = async () => {
       const [list, chart] = await Promise.all([
         loadJson('/alerts', signal).then(readList),
-        this.#wantsMarket ? loadJson('/market', signal).then(readMarket) : undefined,
+        this.#query === null
+          ? undefined
+          : loadJson(this.#query ? `/market?${this.#query}` : '/market', signal).then(readMarket),
       ])
       if (signal.aborted) return
       if (!list || chart === null) return lost()
@@ -169,7 +173,12 @@ function withAlert(alerts: readonly Alert[], alert: Alert): Alert[] {
 function merge(old: Market, changes: Market): Market {
   const symbols = changes.symbols.map((symbol) => {
     const known = old.symbols.find((each) => each.symbol === symbol.symbol)
-    return { ...symbol, candles: merged(known?.candles ?? [], symbol.candles, (c) => c.time_tst) }
+    const start = (candle: Candle) => candle.time_tst
+    const next = { ...symbol, candles: merged(known?.candles ?? [], symbol.candles, start) }
+    if (symbol.minute_candles) {
+      next.minute_candles = merged(known?.minute_candles ?? [], symbol.minute_candles, start)
+    }
+    return next
   })
   return {
     ...changes,
@@ -198,8 +207,9 @@ async function loadJson(path: string, signal: AbortSignal): Promise<unknown> {
   }
 }
 
-function socketUrl(market: boolean): string {
-  const url = new URL(market ? '/ws/alerts?market=true' : '/ws/alerts', location.href)
+function socketUrl(marketQuery: string | null): string {
+  const query = marketQuery === null ? '' : `?${['market=true', marketQuery].filter(Boolean).join('&')}`
+  const url = new URL(`/ws/alerts${query}`, location.href)
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
   return url.href
 }

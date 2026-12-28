@@ -92,6 +92,7 @@ export interface MarketSymbol extends Volumes {
   last_price: number
   change_pct: number | null // null: there is no close of yesterday to compare with
   candles: Candle[] // oldest first. Without any trade there is no candle.
+  minute_candles?: Candle[] // the same for every minute. Missing: this feed does not ask for them.
 }
 
 export interface News extends CitedNews {
@@ -259,7 +260,9 @@ function isSymbol(data: unknown): data is MarketSymbol {
     isNumberOrNull(data.change_pct) &&
     hasVolumes(data) &&
     Array.isArray(data.candles) &&
-    data.candles.every(isCandle)
+    data.candles.every(isCandle) &&
+    (data.minute_candles === undefined ||
+      (Array.isArray(data.minute_candles) && data.minute_candles.every(isCandle)))
   )
 }
 
