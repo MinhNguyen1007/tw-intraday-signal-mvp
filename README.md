@@ -36,7 +36,9 @@ docker compose up --build
    that link.
 2. Choose **600x** and press **Start replay**. It takes about half a minute, or 4.5 minutes at 60x.
 3. Click an alert to see it on the chart with its net return, and to read its report. The newest
-   alert is on top. **Deselect**, above the chart, goes back to the newest candle.
+   alert is on top. **Deselect**, above the chart, gives the alert up again. Click a headline to
+   read the news and to see its moment on the chart. The line above the chart shows the candle of
+   what you clicked last. News from before 09:00 has no candle, so its line has dashes.
 4. Point at a candle for its prices, at a trade for its net return, and at an underlined word for
    its meaning.
 5. Turn the mouse wheel on the chart to zoom, and drag it to see another part of the day. On a
@@ -374,7 +376,7 @@ npm --prefix frontend test
 npm --prefix frontend test
 ```
 
-There are 1,299 Python tests, which take one to two minutes, and 500 tests of the dashboard. The
+There are 1,299 Python tests, which take one to two minutes, and 517 tests of the dashboard. The
 five groups that the task asks for, and the same promise for the chart:
 
 | Group                                                            | File                                                                |
