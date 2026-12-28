@@ -129,6 +129,68 @@ export function apart<Spot extends { left: number; right: number }>(spots: Spot[
   return [moved(a, -left), moved(b, close - left)]
 }
 
+export interface Box {
+  left: number
+  right: number
+  top: number
+  bottom: number
+}
+
+const STEP = 5 // pixels between two places that are tried for a label
+const FAR = 120 // and so far to each side of its point
+
+/**
+ * The place for a label that is nearest to its point and covers nothing. If there is none, it
+ * covers as little as possible of the candles, and of the marks only what cannot be helped.
+ */
+export function freeSpot(
+  point: { x: number; y: number },
+  size: { width: number; height: number },
+  pane: { width: number; height: number },
+  marks: Box[],
+  candles: Box[],
+): Box {
+  const lefts = placesAround(point.x - size.width / 2, FAR + size.width / 2, pane.width - size.width)
+  const tops = placesAround(point.y - size.height / 2, pane.height, pane.height - size.height)
+  let best: { spot: Box; costs: number[] } | null = null
+  for (const left of lefts.toReversed()) { // from the right, where a label is expected
+    for (const top of tops) {
+      const spot = { left, top, right: left + size.width, bottom: top + size.height }
+      const away = Math.hypot(
+        point.x - clamp(point.x, spot.left, spot.right),
+        point.y - clamp(point.y, spot.top, spot.bottom),
+      )
+      const slant = Math.abs(point.y - (top + spot.bottom) / 2) / 10 // at its height, if there is a choice
+      const costs = [covered(spot, marks), covered(spot, candles), away + slant]
+      if (!best || isLess(costs, best.costs)) best = { spot, costs }
+    }
+  }
+  return best!.spot
+}
+
+/** Every few pixels one, at most `far` away. Those outside of the pane are moved to its edge. */
+function placesAround(middle: number, far: number, last: number): number[] {
+  const count = Math.ceil(far / STEP)
+  const places = Array.from({ length: 2 * count + 1 }, (_, i) => clamp(middle + (i - count) * STEP, 0, last))
+  return [...new Set(places)]
+}
+
+/** How many square pixels of the others lie below it. */
+const covered = (spot: Box, others: Box[]) =>
+  others.reduce((sum, other) => {
+    const width = Math.min(spot.right, other.right) - Math.max(spot.left, other.left)
+    const height = Math.min(spot.bottom, other.bottom) - Math.max(spot.top, other.top)
+    return width > 0 && height > 0 ? sum + width * height : sum
+  }, 0)
+
+/** The first difference decides. */
+function isLess(a: number[], b: number[]): boolean {
+  const i = a.findIndex((cost, i) => cost !== b[i])
+  return i >= 0 && a[i]! < b[i]!
+}
+
+export const clamp = (value: number, low: number, high: number) => Math.max(Math.min(value, high), low)
+
 const moved = <Spot extends { left: number; right: number }>(spot: Spot, by: number): Spot => ({
   ...spot,
   left: spot.left + by,

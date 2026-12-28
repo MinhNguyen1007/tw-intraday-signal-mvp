@@ -27,6 +27,7 @@
   --sell: #eb6834;
   --unknown: #b3bdc7;
   --grid: #e9eef2;
+  --trade: #8a97a4; /* simulated trades, except the open one */
   font: 15px/1.45 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', sans-serif;
 }
 

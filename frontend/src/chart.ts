@@ -20,7 +20,18 @@ import {
   createChart,
 } from 'lightweight-charts'
 import { formatCount, formatPeriod, formatPrice } from './format.ts'
-import { type AlertMark, type Scene, apart, axisLabels, candleAt, positionOf, slotsOf } from './scene.ts'
+import {
+  type AlertMark,
+  type Box,
+  type Scene,
+  apart,
+  axisLabels,
+  candleAt,
+  clamp,
+  freeSpot,
+  positionOf,
+  slotsOf,
+} from './scene.ts'
 
 export interface Picked {
   kind: 'alert' | 'news'
@@ -112,6 +123,7 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
 
   let scene: Scene | null = null
   let pointer: { position: number; text: string } | null = null // the period that the mouse is on
+  let pointedAlert: string | null = null // the id of the alert that the mouse is on
   // The library answers for whole candles only, so what lies between them is measured from two.
   const xOf = (position: number) => {
     const [first, second] = [0, 1].map((i) => chart.timeScale().logicalToCoordinate(i as Logical) ?? 0)
@@ -192,12 +204,14 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
       return { kind: 'news', id, position, open, x: Math.max(xOf(position), 6), y: height - NEWS_LANE / 2 }
     })
 
-  const drawAlerts: Draw = (canvas, { width, height }) => {
+  /** All trades are there, but only the open one and the one under the mouse stand out. */
+  const drawAlerts: Draw = (canvas, size) => {
+    const isPointed = (mark: AlertMark) => mark.id === pointedAlert
+    const rank = (mark: AlertMark) => Number(isPointed(mark)) + 2 * Number(mark.open)
     // The open one last, so that nothing covers it.
-    const marks = (scene?.alerts ?? []).toSorted((a, b) => Number(a.open) - Number(b.open))
-    const taken = alertSpots(marks).map(({ x, y }) => ({ left: x - 9, right: x + 9, top: y - 9, bottom: y + 9 }))
+    const marks = (scene?.alerts ?? []).toSorted((a, b) => rank(a) - rank(b))
     for (const mark of marks) {
-      const strong = mark.open ? color.accent : color.ink
+      const strong = mark.open ? color.accent : isPointed(mark) ? color.ink : color.trade
       if (mark.entry && mark.exit) {
         const [x1, y1] = [xOf(mark.entry.position), yOf(mark.entry.price)]
         const [x2, y2] = [xOf(mark.exit.position), yOf(mark.exit.price)]
@@ -225,31 +239,42 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
       canvas.strokeStyle = '#ffffff'
       canvas.fill()
       canvas.stroke()
+    }
+    drawLabels(canvas, size, marks)
+  }
 
-      if (mark.net && mark.exit) {
-        canvas.font = `600 12px ${FONT}`
-        const size = canvas.measureText(mark.net).width + 10
-        const [x, y] = [xOf(mark.exit.position), yOf(mark.exit.price)]
-        // Next to the exit, or as near as it covers no other mark and stays inside.
-        const places = [0, 1, -1, 2, -2, 3, -3, 4, -4].flatMap((step) =>
-          [x + 10, x - 10 - size, x - 28 - size].map((left) => {
-            const top = y - 9 + step * 10
-            return { left, right: left + size, top, bottom: top + 18 }
-          }),
-        )
-        const inside = places.filter((p) => p.left >= 0 && p.right <= width && p.top >= 0 && p.bottom <= height)
-        const spot = inside.find((p) => !taken.some((each) => overlap(each, p))) ?? inside[0] ?? places[0]!
-        const { left, right, top, bottom } = spot
-        taken.push({ left: left - 3, right: right + 3, top: top - 3, bottom: bottom + 3 })
-        box(canvas, left, top, size, 18, 4)
-        canvas.fillStyle = '#ffffff'
-        canvas.fill()
-        canvas.strokeStyle = mark.open ? color.accent : color.line
-        canvas.stroke()
-        canvas.fillStyle = color.ink
-        canvas.textBaseline = 'middle'
-        canvas.fillText(mark.net, left + 5, top + 9.5)
-      }
+  /** The net return of the trades that stand out, where it covers no mark and no candle. */
+  const drawLabels = (canvas: CanvasRenderingContext2D, size: { width: number; height: number }, marks: AlertMark[]) => {
+    const around = (x: number, y: number, by: number) => ({ left: x - by, right: x + by, top: y - by, bottom: y + by })
+    const taken = [
+      ...alertSpots(marks).map(({ x, y }) => around(x, y, 9)),
+      ...marks.flatMap(({ entry, exit }) => {
+        if (!entry || !exit) return []
+        const [x1, y1, x2, y2] = [xOf(entry.position), yOf(entry.price), xOf(exit.position), yOf(exit.price)]
+        const steps = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 4)
+        return Array.from({ length: steps }, (_, i) => around(x1 + ((x2 - x1) * i) / steps, y1 + ((y2 - y1) * i) / steps, 4))
+      }),
+    ]
+    const half = (xOf(1) - xOf(0)) / 2
+    const candles = (scene?.candles ?? []).map((candle) => {
+      const x = xOf(positionOf(candle.time_tst, scene!.session) + 0.5)
+      return { left: x - half, right: x + half, top: yOf(candle.high) - 2, bottom: yOf(candle.low) + 2 }
+    })
+    canvas.font = `600 12px ${FONT}`
+    canvas.textBaseline = 'middle'
+    for (const { id, net, exit, open } of marks.toReversed()) {
+      if (!net || !exit || !(open || id === pointedAlert)) continue
+      const width = canvas.measureText(net).width + 10
+      const point = { x: xOf(exit.position), y: yOf(exit.price) }
+      const spot = freeSpot(point, { width, height: 18 }, size, taken, candles)
+      taken.push(spot)
+      box(canvas, spot.left, spot.top, width, 18, 4)
+      canvas.fillStyle = '#ffffff'
+      canvas.fill()
+      canvas.strokeStyle = open ? color.accent : color.ink
+      canvas.stroke()
+      canvas.fillStyle = color.ink
+      canvas.fillText(net, spot.left + 5, spot.top + 9.5)
     }
   }
 
@@ -301,6 +326,11 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
     const mark = markUnder(event)
     const candle = mark ? candleAt(mark.position, scene.candles, scene.session) : candleFrom(event.time)
     handlers.onHover(candle?.time_tst ?? null)
+    const alert = mark?.kind === 'alert' ? mark.id : null
+    if (alert !== pointedAlert) {
+      pointedAlert = alert
+      onPrice.redraw()
+    }
     if (onMark !== !!mark) {
       onMark = !!mark
       chart.applyOptions({ crosshair: { vertLine: { visible: !onMark, labelVisible: !onMark } } })
@@ -435,6 +465,7 @@ function colorsOf(element: HTMLElement) {
     ink: color('ink'),
     soft: color('soft'),
     line: color('line'),
+    trade: color('trade'),
     grid: color('grid'),
     accent: color('accent'),
     tint: color('accent-tint'),
@@ -446,17 +477,8 @@ const secondsOf = (time: string) => (Date.parse(time) / 1000) as UTCTimestamp
 const periodOf = (minutes: number) => (time: Time) =>
   formatPeriod(new Date((time as number) * 1000).toISOString(), minutes)
 
-interface Box {
-  left: number
-  right: number
-  top: number
-  bottom: number
-}
-
 const overlap = (a: Box, b: Box) =>
   a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
-
-const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high)
 
 function line(canvas: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number) {
   canvas.beginPath()

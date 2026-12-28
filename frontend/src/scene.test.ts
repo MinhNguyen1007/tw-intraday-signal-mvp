@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { formatPeriod } from './format.ts'
 import type { Alert, Market } from './messages.ts'
-import { apart, axisLabels, candleAt, positionOf, sceneOf, slotsOf } from './scene.ts'
+import { type Box, apart, axisLabels, candleAt, freeSpot, positionOf, sceneOf, slotsOf } from './scene.ts'
 import { HOLDING, MARKET, RAISED, SAMPLE_DAY, alertWith, candle, newsItem, symbolWith } from './testData.ts'
 
 // Where everything stands on the chart. A position is counted in candles of five minutes: 0 is
@@ -70,6 +70,47 @@ test('apart3: times with enough room stay where they are', () => {
   expect(apart(spots, 300)).toEqual(spots)
   expect(apart([{ left: 0, right: 50 }], 300)).toEqual([{ left: 0, right: 50 }])
   expect(apart([], 300)).toEqual([])
+})
+
+// A label of 80 x 18 pixels next to a point at (200, 100), in a pane of 800 x 150.
+const spotFor = (marks: Box[], candles: Box[], point = { x: 200, y: 100 }) =>
+  freeSpot(point, { width: 80, height: 18 }, { width: 800, height: 150 }, marks, candles)
+const box = (left: number, right: number, top: number, bottom: number): Box => ({ left, right, top, bottom })
+const covers = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+const DOT = box(191, 209, 91, 109)
+
+test('free1: with room around it, a label stands right next to its point', () => {
+  const spot = spotFor([DOT], [])
+  expect(spot.left).toBeGreaterThanOrEqual(209) // to the right of the dot
+  expect(spot.left).toBeLessThan(220)
+  expect(Math.abs((spot.top + spot.bottom) / 2 - 100)).toBeLessThanOrEqual(3) // and at its height
+  expect([spot.right - spot.left, spot.bottom - spot.top]).toEqual([80, 18])
+})
+
+test('free2: it goes above or below candles that it would cover', () => {
+  // Candles on both sides, all between 60 and 140 pixels. Below them are only 10 pixels of 150, so
+  // free is what is above: 60 pixels.
+  const candles = Array.from({ length: 54 }, (_, i) => box(i * 15, i * 15 + 12, 60, 140))
+  const spot = spotFor([DOT], candles)
+  expect(candles.some((candle) => covers(spot, candle))).toBe(false)
+  expect(spot.bottom).toBeLessThanOrEqual(60)
+  expect(spot.bottom).toBeGreaterThan(50) // not further away than needed
+  expect(spot.left).toBeLessThanOrEqual(200)
+  expect(spot.right).toBeGreaterThanOrEqual(200)
+})
+
+test('free3: it stays inside, also next to a sale at the right edge', () => {
+  const spot = spotFor([box(783, 801, 1, 19)], [], { x: 792, y: 10 })
+  expect(spot.right).toBeLessThanOrEqual(783)
+  expect(spot.top).toBeGreaterThanOrEqual(0)
+})
+
+test('free4: without any room it covers candles rather than a mark', () => {
+  const everywhere = [box(0, 800, 0, 150)]
+  const spot = spotFor([DOT, box(210, 330, 80, 120)], everywhere)
+  expect([DOT, box(210, 330, 80, 120)].some((mark) => covers(spot, mark))).toBe(false)
+  // A pane that is lower than the label still gets one, at its top.
+  expect(freeSpot({ x: 5, y: 5 }, { width: 80, height: 18 }, { width: 60, height: 10 }, [], []).top).toBe(0)
 })
 
 test('slots1: the axis has room for the whole session from the start', () => {

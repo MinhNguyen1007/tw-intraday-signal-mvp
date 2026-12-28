@@ -132,10 +132,10 @@ function Legend({ t }: { t: Texts }) {
     [t.sellAlert, <path d="M7 12.5 13 2H1Z" fill="var(--sell)" />],
     [
       t.simulatedBuy,
-      <circle cx="7" cy="7" r="4" fill="#fff" stroke="var(--ink)" strokeWidth="2" />,
+      <circle cx="7" cy="7" r="4" fill="#fff" stroke="var(--trade)" strokeWidth="2" />,
       t.simulatedBuyNote,
     ],
-    [t.simulatedSell, <circle cx="7" cy="7" r="5" fill="var(--ink)" />, t.simulatedSellNote],
+    [t.simulatedSell, <circle cx="7" cy="7" r="5" fill="var(--trade)" />, t.simulatedSellNote],
     [t.news, <path d="M7 1.5 12.5 7 7 12.5 1.5 7Z" fill="var(--ink)" />],
   ] as const
   return (
