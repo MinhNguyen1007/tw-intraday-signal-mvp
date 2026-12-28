@@ -110,11 +110,29 @@ export interface Market {
   news: News[] // oldest first
 }
 
-/** One message of /ws/alerts. The seq grows with every change on the server. */
+/** The alerts so far in a few numbers, see app/summary.py. The averages are in percent. */
+export interface Summary {
+  alerts: number
+  buy_alerts: number
+  sell_alerts: number
+  unknown_alerts: number
+  trades: number // simulated trades that are sold. The next three add up to it.
+  gains: number
+  losses: number
+  even: number
+  average_gross_pct: number | null // all three are null as long as nothing is sold
+  average_net_pct: number | null
+  average_cost_pct: number | null
+  reports: number // finished ones
+  verified_reports: number
+}
+
+/** One message of /ws/alerts. The seq grows with every change on the server. The summary is only
+ *  there for who asks for it. */
 export type Message =
-  | { seq: number; type: 'reset'; data: Replay } // a new replay, the old alerts are gone
+  | { seq: number; type: 'reset'; data: Replay; summary?: Summary } // a new replay, the old alerts are gone
   | { seq: number; type: 'replay'; data: Replay }
-  | { seq: number; type: 'alert'; data: Alert } // one row, new or changed
+  | { seq: number; type: 'alert'; data: Alert; summary?: Summary } // one row, new or changed
   | { seq: number; type: 'market'; data: Market } // only the candles and news that have changed
 
 /** The answer of GET /alerts: everything up to the change number `seq`. */
@@ -122,11 +140,13 @@ export interface List {
   seq: number
   replay: Replay
   alerts: Alert[]
+  summary?: Summary
 }
 
 export function readMessage(text: unknown): Message | null {
   const message = parse(text)
   if (!isObject(message) || !isCount(message.seq)) return null
+  if (message.summary !== undefined && !isSummary(message.summary)) return null
   switch (message.type) {
     case 'reset':
     case 'replay':
@@ -143,7 +163,9 @@ export function readMessage(text: unknown): Message | null {
 export function readList(list: unknown): List | null {
   if (!isObject(list) || !isCount(list.seq)) return null
   if (!isReplay(list.replay) || !Array.isArray(list.alerts)) return null
-  return { seq: list.seq, replay: list.replay, alerts: list.alerts.filter(isAlert) }
+  const { seq, replay, summary } = list
+  const alerts = list.alerts.filter(isAlert)
+  return { seq, replay, alerts, ...(isSummary(summary) && { summary }) }
 }
 
 /** The answer of GET /market. */
@@ -222,6 +244,25 @@ function isAlert(data: unknown): data is Alert {
     (data.delivery_status === 'FAILED'
       ? typeof data.delivery_error === 'string'
       : data.delivery_error === null)
+  )
+}
+
+function isSummary(data: unknown): data is Summary {
+  return (
+    isObject(data) &&
+    isCount(data.alerts) &&
+    isCount(data.buy_alerts) &&
+    isCount(data.sell_alerts) &&
+    isCount(data.unknown_alerts) &&
+    isCount(data.trades) &&
+    isCount(data.gains) &&
+    isCount(data.losses) &&
+    isCount(data.even) &&
+    isNumberOrNull(data.average_gross_pct) &&
+    isNumberOrNull(data.average_net_pct) &&
+    isNumberOrNull(data.average_cost_pct) &&
+    isCount(data.reports) &&
+    isCount(data.verified_reports)
   )
 }
 

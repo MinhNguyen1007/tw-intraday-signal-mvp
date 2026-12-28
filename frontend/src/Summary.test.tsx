@@ -1,0 +1,326 @@
+// @vitest-environment happy-dom
+import { act } from 'react'
+import { type Root, createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { App } from './App.tsx'
+import type { ChartHandlers } from './chart.ts'
+import { Feed } from './feed.ts'
+import type { Scene } from './scene.ts'
+import { MARKET, NO_SUMMARY, SAMPLE_DAY, SUMMARY, alertWith, answerFor } from './testData.ts'
+
+// The first tab: the whole day at a glance, and when it opens by itself.
+
+const { chart } = vi.hoisted(() => ({ chart: {} as { scene: Scene; handlers: ChartHandlers } }))
+vi.mock('./chart.ts', () => ({
+  createPriceChart: (_: HTMLElement, handlers: ChartHandlers) => {
+    chart.handlers = handlers
+    return { show: (scene: Scene) => (chart.scene = scene), remove: () => {} }
+  },
+}))
+
+let socket: EventTarget & { close: () => void }
+let root: Root
+let seq: number
+let scrolled: string[]
+
+const RUNNING = {
+  status: 'RUNNING',
+  speed: 60,
+  session_time_tst: '2026-12-23T11:50:00+08:00',
+  clean_ticks: 150,
+  dirty_ticks: 2,
+  flagged_ticks: 0,
+  suppressed_alerts: 0,
+  error: null,
+}
+const FINISHED = { ...RUNNING, status: 'FINISHED', session_time_tst: '2026-12-23T13:30:00+08:00' }
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal(
+    'WebSocket',
+    class extends EventTarget {
+      constructor() {
+        super()
+        socket = this
+      }
+      close() {}
+    },
+  )
+  seq = 10
+  scrolled = []
+  Element.prototype.scrollIntoView = function () {
+    scrolled.push(this.className || this.tagName)
+  }
+  localStorage.clear()
+  vi.spyOn(console, 'error')
+})
+afterEach(async () => {
+  await act(() => root.unmount())
+  expect(console.error).not.toHaveBeenCalled()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+async function open(replay: object = FINISHED, alerts: object[] = SAMPLE_DAY, summary: object | null = SUMMARY) {
+  vi.stubGlobal('fetch', async (url: string) => {
+    const answer = url.endsWith('/report')
+      ? answerFor(decodeURIComponent(url.split('/')[2]!))
+      : url.startsWith('/market')
+        ? { seq: 10, ...MARKET }
+        : { seq: 10, replay, alerts, ...(summary && { summary }) }
+    return new Response(JSON.stringify(answer))
+  })
+  document.body.innerHTML = '<div id="root"></div>'
+  root = createRoot(document.getElementById('root')!)
+  await act(() => root.render(<App feed={new Feed({ market: true, summary: true })} />))
+  await act(async () => socket.dispatchEvent(new Event('open')))
+}
+const send = (type: string, data: object, more: object = {}) =>
+  act(async () => {
+    const message = { seq: ++seq, type, data, ...more }
+    socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }))
+  })
+
+const find = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!
+const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)]
+const words = (element: Element) => {
+  const pieces = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+  const found: string[] = []
+  while (pieces.nextNode()) found.push(pieces.currentNode.textContent!)
+  return found.join(' ').replace(/\s+/g, ' ').trim()
+}
+const click = (element: HTMLElement) => act(async () => element.click())
+const tab = () => find('[role="tab"][aria-selected="true"]').id.replace('-tab', '')
+const bars = () => all('.bars li')
+const tiles = () => all('#summary .tiles > div').map(words)
+const sums = () => all('#summary .sums > div').map(words)
+
+// --- What it says -----------------------------------------------------------
+
+test('glance1: the sample day', async () => {
+  await open()
+  expect(find('.conclusion').textContent).toBe('All 5 simulated trades lost money')
+  expect(tiles()).toEqual([
+    'Alerts 7 5 buy · 2 sell',
+    'Profitable trades 0 / 5',
+    'Average net -1.2063%',
+    'VERIFIED reports 0 / 7',
+  ])
+  expect(sums()).toEqual(['Price change (average gross) -0.6398%', 'Costs (net minus gross) -0.5664%'])
+})
+
+test('glance2: before anything is sold there are dashes, because a zero would be a claim', async () => {
+  await open(RUNNING, [], NO_SUMMARY)
+  expect(find('.conclusion').textContent).toBe('No simulated trade sold yet')
+  expect(tiles()).toEqual(['Alerts 0', 'Profitable trades –', 'Average net –', 'VERIFIED reports –'])
+  expect(sums()).toEqual(['Price change (average gross) –', 'Costs (net minus gross) –'])
+  expect(bars()).toEqual([])
+})
+
+test('glance3: a server that sends no summary leaves dashes, and the page works', async () => {
+  await open(FINISHED, SAMPLE_DAY, null)
+  expect(tiles()).toEqual(['Alerts –', 'Profitable trades –', 'Average net –', 'VERIFIED reports –'])
+  expect(bars()).toHaveLength(5)
+})
+
+test('glance4: an alert whose side is not known is counted too', async () => {
+  await open(RUNNING, [], { ...NO_SUMMARY, alerts: 4, buy_alerts: 1, sell_alerts: 1, unknown_alerts: 2 })
+  expect(tiles()[0]).toBe('Alerts 4 1 buy · 1 sell · 2 unknown')
+})
+
+test('glance5: it follows the replay', async () => {
+  await open(RUNNING, SAMPLE_DAY.slice(0, 1), { ...SUMMARY, alerts: 1, trades: 1, losses: 1 })
+  expect(find('.conclusion').textContent).toBe('The only simulated trade so far lost money')
+  await send('alert', SAMPLE_DAY[1]!, { summary: { ...SUMMARY, alerts: 2, trades: 2, losses: 2 } })
+  expect(find('.conclusion').textContent).toBe('Both simulated trades so far lost money')
+  expect(bars()).toHaveLength(2)
+  await send('reset', RUNNING, { summary: NO_SUMMARY })
+  expect(find('.conclusion').textContent).toBe('No simulated trade sold yet')
+  expect(bars()).toHaveLength(0)
+})
+
+test('glance6: how it is worked out, and what it cannot tell, stands in hidden notes', async () => {
+  await open()
+  const notes = () => all('#summary [aria-description]').map((each) => each.getAttribute('aria-description'))
+  expect(notes()[0]).toMatch(/all count the same.*unrounded.*Few trades on simulated data: not a measure of the strategy/)
+  expect(find('#summary').textContent).not.toContain('strategy')
+  await click(find('button[lang="vi"]'))
+  expect(notes()[0]).toMatch(/mỗi giao dịch như nhau.*chưa làm tròn.*Ít giao dịch, dữ liệu giả lập: không dùng để đánh giá chiến lược/)
+})
+
+test('glance7: in Vietnamese', async () => {
+  await open()
+  await click(find('button[lang="vi"]'))
+  expect(find('#summary-tab').textContent!.trim()).toBe('Tổng kết')
+  expect(find('.conclusion').textContent).toBe('Cả 5 giao dịch mô phỏng đều lỗ')
+  expect(tiles()).toEqual([
+    'Alert 7 5 mua · 2 bán',
+    'Giao dịch có lãi 0 / 5',
+    'Net trung bình -1.2063%',
+    'Báo cáo VERIFIED 0 / 7',
+  ])
+  expect(sums()).toEqual(['Biến động giá (gross trung bình) -0.6398%', 'Chi phí (net trừ gross) -0.5664%'])
+})
+
+// --- A bar for every sold trade ---------------------------------------------
+
+test('bars1: every sold trade with time, symbol and net, the newest on top', async () => {
+  await open()
+  // Two of the seven alerts are sell alerts, which are never traded.
+  expect(bars().map(words)).toEqual([
+    '13:25:00 2330 -1.0283%',
+    '12:30:09 2330 -1.0304%',
+    '11:40:00 2317 -1.0948%',
+    '09:45:07 2317 -1.3698%',
+    '09:15:10 2330 -1.5081%',
+  ])
+})
+
+const shape = (row: HTMLElement) => {
+  const { left, width } = row.querySelector<HTMLElement>('.bar')!.style
+  return [Number.parseFloat(left), Number.parseFloat(width), Number.parseFloat(row.querySelector<HTMLElement>('.zero')!.style.left)]
+}
+
+test('bars2: a loss goes to the left of zero and a gain to the right', async () => {
+  const trade = (alert_id: string, net_return_pct: number) => alertWith({ alert_id }, { net_return_pct })
+  await open(FINISHED, [trade('A', -1), trade('B', 3), trade('C', 0)])
+  // From -1 to 3 are 4 parts of 25%, and zero is after the first.
+  const [even, gain, loss] = bars().map(shape)
+  expect(loss).toEqual([0, 25, 25])
+  expect(gain).toEqual([25, 75, 25])
+  expect(even).toEqual([25, 0, 25])
+  // The sign is written as well, so nobody needs the color.
+  expect(bars().map((row) => words(row).split(' ').at(-1))).toEqual(['0.0000%', '+3.0000%', '-1.0000%'])
+})
+
+test('bars3: with losses only, zero is at the right edge and the largest loss is as wide as there is room', async () => {
+  await open()
+  expect(shape(bars().at(-1)!)).toEqual([0, 100, 100])
+})
+
+test('bars4: what is not sold yet has no bar', async () => {
+  const held = alertWith({ alert_id: 'HELD' }, { status: 'OPEN', exit_price: null, net_return_pct: null })
+  await open(RUNNING, [...SAMPLE_DAY.slice(0, 2), held])
+  expect(bars()).toHaveLength(2)
+})
+
+/** Whether the panel with the tabs stands next to the table, or below it as on a phone. */
+const layOut = (sideTop: number) =>
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    return new DOMRect(0, this.matches('.side') ? sideTop : 0, 400, 600)
+  })
+
+test('bars5: a click on a bar chooses its alert, like a click in the table', async () => {
+  await open()
+  layOut(0)
+  await click(bars().at(-1)!.querySelector('button')!)
+  expect(tab()).toBe('report')
+  expect(find('.alerts tr.open').textContent).toContain('09:15:10')
+  expect(chart.scene.alerts.filter((mark) => mark.open).map((mark) => mark.id)).toEqual([SAMPLE_DAY[0]!.alert_id])
+  expect(find('.report').textContent).toContain('A desk noted steady early bids.')
+  expect(scrolled).toEqual(['open']) // the row may be out of sight in its frame
+  expect(document.activeElement).toBe(find('#report-tab')) // the bar is hidden now
+  expect(bars().map((row) => row.querySelector('[aria-pressed="true"]') !== null)).toEqual([false, false, false, false, true])
+})
+
+test('bars6: on a phone the page goes to the report, not back to the table', async () => {
+  await open()
+  layOut(600)
+  await click(bars().at(-1)!.querySelector('button')!)
+  expect(scrolled).toEqual(['panel side'])
+})
+
+// --- When it opens by itself ------------------------------------------------
+
+test('auto1: it is the first tab, and opens when the replay is over and nobody has clicked', async () => {
+  await open(RUNNING)
+  expect(all('[role="tab"]').map((each) => each.id)).toEqual(['summary-tab', 'news-tab', 'report-tab'])
+  expect(tab()).toBe('news')
+  await send('replay', FINISHED)
+  expect(tab()).toBe('summary')
+  expect(find('#summary').hidden).toBe(false)
+})
+
+const row = (nth: number) => all('.alerts tbody tr')[nth]!
+test.each([
+  ['an alert', 'report', () => click(row(0))],
+  ['a bar', 'report', () => click(bars()[0]!.querySelector('button')!)],
+  ['a mark of an alert on the chart', 'report', async () => {
+    await act(async () => chart.handlers.onPick({ kind: 'alert', id: SAMPLE_DAY[0]!.alert_id }))
+  }],
+  ['news', 'news', () => click(find('.stream li button'))],
+  ['a mark of news on the chart', 'news', async () => {
+    await act(async () => chart.handlers.onPick({ kind: 'news', id: 'N02' }))
+  }],
+  ['the tab that is open already', 'news', () => click(find('#news-tab'))],
+  ['another tab', 'report', () => click(find('#report-tab'))],
+  ['an arrow key in the tabs', 'report', async () => {
+    await act(async () => {
+      find('#news-tab').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    })
+  }],
+])('auto2: after a click on %s the tab does not change by itself', async (_, stays, act) => {
+  await open(RUNNING)
+  await act()
+  expect(tab()).toBe(stays)
+  await send('replay', FINISHED)
+  expect(tab()).toBe(stays)
+})
+
+test('auto3: a page that is opened after the end shows the summary', async () => {
+  await open(FINISHED)
+  expect(tab()).toBe('summary')
+})
+
+test.each(['FAILED', 'INTERRUPTED'])('auto4: %s is not the end of a day', async (status) => {
+  await open(RUNNING)
+  await send('replay', { ...RUNNING, status })
+  expect(tab()).toBe('news')
+})
+
+test('auto5: every replay begins without a click, and starting it changes no tab', async () => {
+  await open(FINISHED)
+  await click(find('#news-tab'))
+  await send('reset', RUNNING, { summary: NO_SUMMARY })
+  expect(tab()).toBe('news')
+  await send('replay', FINISHED)
+  expect(tab()).toBe('summary')
+  await send('reset', RUNNING, { summary: NO_SUMMARY })
+  expect(tab()).toBe('summary') // somebody may be watching the summary grow
+})
+
+test('auto6: a lost connection after the end is no new end', async () => {
+  await open(FINISHED)
+  await click(row(0))
+  await act(async () => socket.dispatchEvent(new Event('close')))
+  expect(tab()).toBe('report')
+})
+
+test('auto7: a new replay closes the report, but nobody is taken away from another tab', async () => {
+  await open(FINISHED)
+  await click(row(0))
+  await click(find('#summary-tab'))
+  await send('reset', RUNNING, { summary: NO_SUMMARY })
+  expect(tab()).toBe('summary')
+
+  await send('alert', SAMPLE_DAY[0]!, { summary: { ...NO_SUMMARY, alerts: 1, buy_alerts: 1 } })
+  await click(row(0))
+  await send('reset', RUNNING, { summary: NO_SUMMARY })
+  expect(tab()).toBe('news') // there is no report to look at any more
+})
+
+test('auto8: Deselect closes the report, but leaves the summary open', async () => {
+  await open(FINISHED)
+  const deselect = () => find('.readout button')
+  const oldest = () => all('.alerts tbody tr').at(-1)! // the one that the chart of this test has reached
+  await click(oldest())
+  await click(find('#summary-tab'))
+  await click(deselect())
+  expect(document.querySelector('.alerts tr.open')).toBeNull()
+  expect(tab()).toBe('summary')
+
+  await click(oldest())
+  await click(deselect())
+  expect(tab()).toBe('news')
+})

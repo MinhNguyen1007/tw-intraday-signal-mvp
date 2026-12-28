@@ -14,6 +14,7 @@ import {
   type Market,
   type Message,
   type Replay,
+  type Summary,
   readList,
   readMarket,
   readMessage,
@@ -24,6 +25,7 @@ export interface View {
   replay: Replay | null // null: nothing has been loaded yet
   alerts: readonly Alert[] // in the order in which they were raised
   market?: Market | null // null: not loaded yet. Missing: this feed does not ask for it.
+  summary?: Summary // missing: not loaded yet, or this feed does not ask for it
 }
 
 const NO_MARKET = {
@@ -44,9 +46,11 @@ export class Feed {
   #failures = 0 // in a row
   #disconnect = () => {}
   #query: string | null // of everything about the market. null: this feed does not ask for it.
+  #summary: boolean
 
-  /** minuteCandles: with the market also its candles of one minute. */
-  constructor({ market = false, minuteCandles = false } = {}) {
+  /** minuteCandles: with the market also its candles of one minute. summary: of the alerts. */
+  constructor({ market = false, minuteCandles = false, summary = false } = {}) {
+    this.#summary = summary
     this.#query = market ? (minuteCandles ? 'minute_candles=true' : '') : null
     if (market) this.#view = { ...this.#view, market: null }
   }
@@ -73,7 +77,7 @@ export class Feed {
   #connect(): void {
     const ended = new AbortController() // stops everything that belongs to this connection
     const { signal } = ended
-    const socket = new WebSocket(socketUrl(this.#query))
+    const socket = new WebSocket(socketUrl(this.#query, this.#summary))
     let early: Message[] | null = [] // null once everything is loaded
     const seq = { alerts: 0, market: 0 } // up to which change each of the two is complete
 
@@ -112,7 +116,7 @@ export class Feed {
 
     const load = async () => {
       const [list, chart] = await Promise.all([
-        loadJson('/alerts', signal).then(readList),
+        loadJson(this.#summary ? '/alerts?summary=true' : '/alerts', signal).then(readList),
         this.#query === null
           ? undefined
           : loadJson(this.#query ? `/market?${this.#query}` : '/market', signal).then(readMarket),
@@ -123,7 +127,8 @@ export class Feed {
       clearTimeout(limit)
       this.#failures = 0
       seq.alerts = list.seq
-      let loaded: View = { connection: 'LIVE', replay: list.replay, alerts: list.alerts }
+      const { seq: _, ...shown } = list
+      let loaded: View = { connection: 'LIVE', ...shown }
       if (chart) {
         seq.market = chart.seq
         loaded = { ...loaded, market: chart.market }
@@ -151,6 +156,8 @@ export class Feed {
 }
 
 function applyToAlerts(view: View, message: Exclude<Message, { type: 'market' }>): View {
+  // It belongs to the alerts after this very message.
+  if ('summary' in message) view = { ...view, summary: message.summary }
   switch (message.type) {
     case 'reset':
       return { ...view, replay: message.data, alerts: [] }
@@ -207,9 +214,10 @@ async function loadJson(path: string, signal: AbortSignal): Promise<unknown> {
   }
 }
 
-function socketUrl(marketQuery: string | null): string {
-  const query = marketQuery === null ? '' : `?${['market=true', marketQuery].filter(Boolean).join('&')}`
-  const url = new URL(`/ws/alerts${query}`, location.href)
+function socketUrl(marketQuery: string | null, summary: boolean): string {
+  const wishes = marketQuery === null ? [] : ['market=true', marketQuery]
+  const query = [...wishes, summary && 'summary=true'].filter(Boolean).join('&')
+  const url = new URL(`/ws/alerts${query && `?${query}`}`, location.href)
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
   return url.href
 }

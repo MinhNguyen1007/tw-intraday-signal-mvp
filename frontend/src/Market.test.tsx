@@ -476,7 +476,7 @@ function layOut(start: number, rowHeight: number, windowHeight: number) {
   vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => page.scrolled)
   vi.spyOn(window, 'scrollBy').mockImplementation(((_: number, by: number) => (page.scrolled += by)) as never)
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    if (this.closest('.stream')) return new DOMRect(0, 9000, 800, rowHeight) // the news is further down
+    if (this.closest('.side')) return new DOMRect(0, 9000, 800, rowHeight) // summary and news are further down
     const isRow = this.matches('.alerts tbody tr')
     const above = isRow ? [...this.parentElement!.children].indexOf(this) * rowHeight - tableFrame().scrollTop : 0
     return new DOMRect(0, start + above - page.scrolled, 800, rowHeight)
@@ -719,10 +719,17 @@ test('tab1: the arrow keys go from one tab to the other', async () => {
   press('ArrowRight')
   expect(tab()).toBe('Report')
   expect(document.activeElement).toBe(tabNamed('Report'))
+  press('ArrowRight') // after the last one comes the first
+  expect(tab()).toBe('Summary')
   press('ArrowRight')
   expect(tab()).toBe('News')
+  press('ArrowLeft')
+  press('ArrowLeft')
+  expect(tab()).toBe('Report')
+  press('ArrowLeft')
+  expect(tab()).toBe('News')
   // The Tab key stops only at the one that is shown.
-  expect(all('[role="tab"]').map((each) => each.tabIndex)).toEqual([0, -1])
+  expect(all('[role="tab"]').map((each) => each.tabIndex)).toEqual([-1, 0, -1])
 })
 
 test('viet1: every new label is there in Vietnamese', async () => {

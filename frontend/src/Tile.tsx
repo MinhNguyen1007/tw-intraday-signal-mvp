@@ -7,7 +7,7 @@ interface Props {
   children?: ReactNode // in small letters
 }
 
-/** One figure with its name. */
+/** One figure with its name, for the summary and for the report. */
 export function Tile({ label, value, sign, children }: Props) {
   return (
     <div>

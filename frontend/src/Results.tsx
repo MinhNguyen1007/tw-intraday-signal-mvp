@@ -4,32 +4,40 @@ import type { Picked } from './chart.ts'
 import { type CandleMinutes, ChartPanel, type Goal } from './ChartPanel.tsx'
 import type { View } from './feed.ts'
 import { formatCount } from './format.ts'
-import type { Alert, News } from './messages.ts'
+import type { Alert, News, Status } from './messages.ts'
 import { NewestFirst } from './NewestFirst.tsx'
 import { NewsStream } from './NewsStream.tsx'
 import { ReportPanel, useReport } from './ReportPanel.tsx'
 import { sceneOf } from './scene.ts'
+import { SummaryPanel } from './SummaryPanel.tsx'
 import { SymbolFilter } from './SymbolFilter.tsx'
 import { SymbolPicker } from './SymbolPicker.tsx'
 import { type Language, TEXTS } from './texts.ts'
 
-type Tab = 'news' | 'report'
+const TABS = ['summary', 'news', 'report'] as const
+type Tab = (typeof TABS)[number]
+
+/** Where somebody has clicked to open an alert. */
+type Origin = 'table' | 'chart' | 'summary'
 
 const NEW_MS = 5_000 // so long a new alert is lit up
 
-/** Symbols, chart and alerts, and next to them news and report. What is chosen in one part shows
- *  in all others, so it is kept here. */
+/** Symbols, chart and alerts, and next to them summary, news and report. What is chosen in one part
+ *  shows in all others, so it is kept here. */
 export function Results({ view, language }: { view: View; language: Language }) {
-  const { connection, replay, alerts, market } = view
+  const { connection, replay, alerts, market, summary = null } = view
   const t = TEXTS[language]
   const [symbol, setSymbol] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('news')
+  // Whether an alert, news or a tab was clicked since the replay has begun.
+  const [clicked, setClicked] = useState(false)
+  const [status, setStatus] = useState<Status>('IDLE') // of the replay when this was drawn last
   const [minutes, setMinutes] = useState<CandleMinutes>(5)
   const [onlySymbol, setOnlySymbol] = useState(false) // in the table
   const [onlySymbolNews, setOnlySymbolNews] = useState(false)
   // New objects for every click, so that a second one scrolls again and moves the chart again.
   const [openedNews, setOpenedNews] = useState<{ id: string } | null>(null)
-  const [opened, setOpened] = useState<{ id: string; onChart: boolean } | null>(null)
+  const [opened, setOpened] = useState<{ id: string; from: Origin } | null>(null)
   const [goal, setGoal] = useState<Goal | null>(null)
   const newsId = openedNews?.id ?? null
   const alert = alerts.find((row) => row.alert_id === opened?.id) ?? null
@@ -46,47 +54,66 @@ export function Results({ view, language }: { view: View; language: Language }) 
   // must not open by itself then.
   if (opened !== null && alert === null) {
     setOpened(null)
-    setTab('news')
+    if (tab === 'report') setTab('news')
   }
   if (newsId !== null && !news.some((item) => item.id === newsId)) setOpenedNews(null)
+  // At the end the summary opens, but never in front of what somebody has chosen to see.
+  if (replay && replay.status !== status) {
+    setStatus(replay.status)
+    if (replay.status === 'RUNNING') setClicked(false)
+    if (replay.status === 'FINISHED' && !clicked) setTab('summary')
+  }
 
   const main = useRef<HTMLDivElement>(null)
   const side = useRef<HTMLElement>(null)
   useEffect(() => {
-    if (opened?.onChart) {
+    if (!opened) return
+    const below = isBelow(side.current!, main.current!)
+    // The bar that was clicked is hidden now. The keyboard goes on from the report.
+    if (opened.from === 'summary') {
+      side.current!.querySelector<HTMLElement>('#report-tab')!.focus({ preventScroll: true })
+    }
+    if (opened.from === 'chart' || (opened.from === 'summary' && !below)) {
       main.current!.querySelector('tr.open')?.scrollIntoView({ block: 'nearest' })
-    } else if (opened && isBelow(side.current!, main.current!)) {
+    } else if (below) {
       // On a narrow screen the report lies below the table, where nobody would see it open.
       side.current!.scrollIntoView()
     }
   }, [opened])
 
   // The functions for the rows stay the same, so that a row is only drawn when it has changed.
-  const openAlert = useCallback((alert: Alert, onChart = false) => {
-    setOpened({ id: alert.alert_id, onChart })
+  const openAlert = useCallback((alert: Alert, from: Origin) => {
+    setOpened({ id: alert.alert_id, from })
+    setClicked(true)
     setSymbol(alert.symbol)
     setOpenedNews(null)
     setTab('report')
     // What was clicked on the chart is in sight already.
-    if (!onChart) setGoal({ from: alert.timestamp_tst, to: alert.simulation.exit_time_tst })
+    if (from !== 'chart') setGoal({ from: alert.timestamp_tst, to: alert.simulation.exit_time_tst })
   }, [])
-  const selectAlert = useCallback((alert: Alert) => openAlert(alert), [openAlert])
+  const selectAlert = useCallback((alert: Alert) => openAlert(alert, 'table'), [openAlert])
+  const selectBar = useCallback((alert: Alert) => openAlert(alert, 'summary'), [openAlert])
   const deselect = () => {
     // The button is about to vanish. The keyboard goes on from the row, and the page stays.
     main.current!.querySelector<HTMLElement>('tr.open button')?.focus({ preventScroll: true })
     setOpened(null)
-    setTab('news')
+    if (tab === 'report') setTab('news')
   }
   const openNews = useCallback((item: News | null) => {
     setOpenedNews(item && { id: item.id })
+    setClicked(true)
     if (!item) return
     setSymbol(item.symbol)
     setGoal({ from: item.timestamp_tst, to: null })
   }, [])
   const pick = ({ kind, id }: Picked) => {
-    if (kind === 'alert') return openAlert(alerts.find((row) => row.alert_id === id)!, true)
+    if (kind === 'alert') return openAlert(alerts.find((row) => row.alert_id === id)!, 'chart')
     setOpenedNews({ id })
-    setTab('news')
+    chooseTab('news')
+  }
+  const chooseTab = (tab: Tab) => {
+    setTab(tab)
+    setClicked(true)
   }
 
   // The same object as long as nothing in it has changed, so the chart is not drawn for nothing.
@@ -164,11 +191,21 @@ export function Results({ view, language }: { view: View; language: Language }) 
       <aside className="panel side" ref={side}>
         <Tabs
           tab={tab}
-          onTab={setTab}
+          onTab={chooseTab}
           labels={[
+            ['summary', t.summary, null],
             ['news', t.news, newsRows.length],
             ['report', t.report, null],
           ]}
+        />
+        <SummaryPanel
+          summary={summary}
+          alerts={alerts}
+          status={replay?.status ?? 'IDLE'}
+          selected={alertId}
+          onSelect={selectBar}
+          hidden={tab !== 'summary'}
+          language={language}
         />
         <section className="stream" id="news" role="tabpanel" aria-labelledby="news-tab" hidden={tab !== 'news'}>
           <NewsStream
@@ -220,12 +257,13 @@ function Tabs(props: {
   const { tab, onTab, labels } = props
   const list = useRef<HTMLDivElement>(null)
 
-  // There are two, so each arrow key means the other one.
+  // After the last one comes the first again.
   const press = (event: KeyboardEvent) => {
-    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
-    const other = tab === 'news' ? 'report' : 'news'
-    onTab(other)
-    list.current!.querySelector<HTMLElement>(`#${other}-tab`)!.focus()
+    const step = { ArrowRight: 1, ArrowLeft: TABS.length - 1 }[event.key]
+    if (!step) return
+    const next = TABS[(TABS.indexOf(tab) + step) % TABS.length]!
+    onTab(next)
+    list.current!.querySelector<HTMLElement>(`#${next}-tab`)!.focus()
   }
 
   return (

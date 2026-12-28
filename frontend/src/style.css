@@ -890,7 +890,7 @@ fieldset:disabled input {
   color: var(--soft);
 }
 
-/* --- News and report --- */
+/* --- Summary, news and report --- */
 
 .results .side {
   display: grid;
@@ -929,7 +929,8 @@ fieldset:disabled input {
   outline-offset: -2px;
 }
 
-/* Both in the same place. The tabs say which one is seen. */
+/* All in the same place. The tabs say which one is seen. */
+.summary,
 .stream,
 .report {
   grid-area: 2 / 1;
@@ -951,7 +952,7 @@ fieldset:disabled input {
   margin: 0;
 }
 
-/* --- A few figures --- */
+/* --- A few figures, in the summary and in the report --- */
 
 .tiles {
   display: grid;
@@ -998,6 +999,123 @@ fieldset:disabled input {
 }
 .tiles [data-sign='1'] {
   color: var(--good);
+}
+
+/* --- The summary --- */
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  padding-block: 10px 8px;
+}
+
+.summary > :not(.newest) {
+  margin-inline: 16px;
+}
+
+.conclusion {
+  font-size: 1.2rem;
+  margin-bottom: 8px;
+}
+
+.summary h3 {
+  font-size: 0.87rem;
+  font-weight: 600;
+  margin-block: 10px 3px;
+}
+
+.summary h3 span {
+  color: var(--soft);
+  font-weight: 400;
+}
+
+.bars {
+  list-style: none;
+  padding: 0;
+}
+
+.bars button {
+  --above: 3px; /* and below the text of a row */
+  display: grid;
+  grid-template-columns: max-content minmax(2.6em, max-content) minmax(0, 1fr) 5em;
+  align-items: center;
+  column-gap: 10px;
+  width: 100%;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.87rem;
+  font-variant-numeric: tabular-nums;
+  padding: var(--above) 16px;
+  text-align: left;
+}
+
+.bars button:hover {
+  background: #f6f8fa;
+}
+
+.bars button[aria-pressed='true'] {
+  background: var(--accent-tint);
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+.bars button:focus-visible {
+  outline-offset: -2px;
+}
+
+.bars .number {
+  font-weight: 600;
+  text-align: right;
+}
+
+/* As high as the row, so that the line of zero goes on from row to row. */
+.track {
+  position: relative;
+  align-self: stretch;
+  margin-block: calc(-1 * var(--above));
+}
+
+/* A loss ends on the left of the line and a gain on its right. */
+.bar {
+  position: absolute;
+  top: calc(50% - 5px);
+  height: 10px;
+}
+
+.bar[data-sign='-1'] {
+  background: var(--bad);
+  border-radius: 4px 0 0 4px;
+}
+.bar[data-sign='1'] {
+  background: var(--good);
+  border-radius: 0 4px 4px 0;
+}
+
+.zero {
+  position: absolute;
+  inset-block: 0;
+  width: 1px;
+  background: #8a97a4;
+}
+
+.sums {
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
+  padding-top: 5px;
+  font-size: 0.87rem;
+}
+
+.sums > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sums dd {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
 }
 
 /* --- The report --- */
@@ -1556,6 +1674,12 @@ code {
   .table .jump {
     top: 30px;
   }
+  /* The bars take what is left over, but no more than they need. */
+  .summary .newest {
+    flex: 0 1 auto;
+    min-height: 56px;
+  }
+  .summary,
   .report {
     overflow-y: auto;
   }
@@ -1651,6 +1775,9 @@ code {
     min-width: 40px;
     height: 36px;
     font-size: 0.93rem;
+  }
+  .bars button {
+    --above: 8px;
   }
   .sources button {
     border-radius: 13px;

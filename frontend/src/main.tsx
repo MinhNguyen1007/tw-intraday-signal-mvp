@@ -4,7 +4,7 @@ import { App } from './App.tsx'
 import { Feed } from './feed.ts'
 import './style.css'
 
-const feed = new Feed({ market: true, minuteCandles: true })
+const feed = new Feed({ market: true, minuteCandles: true, summary: true })
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
