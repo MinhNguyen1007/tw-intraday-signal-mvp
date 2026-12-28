@@ -70,11 +70,51 @@ export interface Report {
   news: CitedNews[]
 }
 
+/** Shares by side: at the ask or above, at the bid or below, or somewhere between. */
+interface Volumes {
+  volume: number // all three together
+  buy_volume: number
+  sell_volume: number
+  unknown_volume: number
+}
+
+export interface Candle extends Volumes {
+  time_tst: string // when it begins
+  open: number
+  high: number
+  low: number
+  close: number
+}
+
+export interface MarketSymbol extends Volumes {
+  symbol: string
+  prev_close: number
+  last_price: number
+  change_pct: number | null // null: there is no close of yesterday to compare with
+  candles: Candle[] // oldest first. Without any trade there is no candle.
+}
+
+export interface News extends CitedNews {
+  symbol: string
+  body: string
+}
+
+/** What the market has done up to the session time. The server never tells more than that. */
+export interface Market {
+  session_time_tst: string | null // all three are null before the first replay
+  session_open_tst: string | null
+  session_close_tst: string | null
+  candle_minutes: number
+  symbols: MarketSymbol[] // by name
+  news: News[] // oldest first
+}
+
 /** One message of /ws/alerts. The seq grows with every change on the server. */
 export type Message =
   | { seq: number; type: 'reset'; data: Replay } // a new replay, the old alerts are gone
   | { seq: number; type: 'replay'; data: Replay }
   | { seq: number; type: 'alert'; data: Alert } // one row, new or changed
+  | { seq: number; type: 'market'; data: Market } // only the candles and news that have changed
 
 /** The answer of GET /alerts: everything up to the change number `seq`. */
 export interface List {
@@ -92,6 +132,8 @@ export function readMessage(text: unknown): Message | null {
       return isReplay(message.data) ? (message as Message) : null
     case 'alert':
       return isAlert(message.data) ? (message as Message) : null
+    case 'market':
+      return isMarket(message.data) ? (message as Message) : null
     default:
       return null
   }
@@ -101,6 +143,13 @@ export function readList(list: unknown): List | null {
   if (!isObject(list) || !isCount(list.seq)) return null
   if (!isReplay(list.replay) || !Array.isArray(list.alerts)) return null
   return { seq: list.seq, replay: list.replay, alerts: list.alerts.filter(isAlert) }
+}
+
+/** The answer of GET /market. */
+export function readMarket(answer: unknown): { seq: number; market: Market } | null {
+  if (!isObject(answer)) return null
+  const { seq, ...market } = answer
+  return isCount(seq) && isMarket(market) ? { seq, market } : null
 }
 
 /** The answer of GET /alerts/{alert_id}/report, or null if there is no usable report in it. */
@@ -118,7 +167,7 @@ export function readReport(answer: unknown, alertId: string): Report | null {
     return null
   }
   // A title is only a help for the reader. The report is worth showing without it.
-  const news = Array.isArray(answer.news) ? answer.news.filter(isNews) : []
+  const news = Array.isArray(answer.news) ? answer.news.filter(isCitedNews) : []
   return { verification_status, fallback_reason, label, claims, news }
 }
 
@@ -185,7 +234,62 @@ function isClaim(claim: unknown): claim is Report['claims'][number] {
   )
 }
 
-function isNews(news: unknown): news is CitedNews {
+function isMarket(data: unknown): data is Market {
+  return (
+    isObject(data) &&
+    isTimeOrNull(data.session_time_tst) &&
+    (data.session_time_tst === null
+      ? data.session_open_tst === null && data.session_close_tst === null
+      : isTime(data.session_open_tst) && isTime(data.session_close_tst)) &&
+    isCount(data.candle_minutes) &&
+    data.candle_minutes > 0 &&
+    Array.isArray(data.symbols) &&
+    data.symbols.every(isSymbol) &&
+    Array.isArray(data.news) &&
+    data.news.every(isNews)
+  )
+}
+
+function isSymbol(data: unknown): data is MarketSymbol {
+  return (
+    isObject(data) &&
+    typeof data.symbol === 'string' &&
+    isAmount(data.prev_close) &&
+    isAmount(data.last_price) &&
+    isNumberOrNull(data.change_pct) &&
+    hasVolumes(data) &&
+    Array.isArray(data.candles) &&
+    data.candles.every(isCandle)
+  )
+}
+
+function isCandle(data: unknown): data is Candle {
+  return (
+    isObject(data) &&
+    isTime(data.time_tst) &&
+    isAmount(data.open) &&
+    isAmount(data.high) &&
+    isAmount(data.low) &&
+    isAmount(data.close) &&
+    hasVolumes(data)
+  )
+}
+
+function hasVolumes(data: Record<string, unknown>): boolean {
+  return (
+    isAmount(data.volume) &&
+    isAmount(data.buy_volume) &&
+    isAmount(data.sell_volume) &&
+    isAmount(data.unknown_volume)
+  )
+}
+
+function isNews(news: unknown): news is News {
+  return isCitedNews(news) && 'symbol' in news && 'body' in news &&
+    typeof news.symbol === 'string' && typeof news.body === 'string'
+}
+
+function isCitedNews(news: unknown): news is CitedNews {
   return (
     isObject(news) &&
     typeof news.id === 'string' &&
@@ -200,6 +304,10 @@ function isOneOf<T extends string>(values: readonly T[], value: unknown): value 
 
 function isNumberOrNull(value: unknown): value is number | null {
   return value === null || typeof value === 'number'
+}
+
+function isAmount(value: unknown): value is number {
+  return typeof value === 'number' && value >= 0
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

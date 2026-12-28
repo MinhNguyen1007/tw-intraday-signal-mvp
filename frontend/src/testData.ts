@@ -1,6 +1,6 @@
 // Alerts and reports for the tests, as the real server sends them for data/ticks.csv.
 
-import type { Alert } from './messages.ts'
+import type { Alert, Candle, Market, MarketSymbol } from './messages.ts'
 
 /** Checks the type, and allows what the server sends but the page does not use. */
 const sent = <T extends Alert>(alert: T): T => alert
@@ -128,4 +128,80 @@ export function answerFor(alert_id: string, changes: object = {}, news?: unknown
       },
     ],
   }
+}
+
+/** A candle of five minutes from data/ticks.csv, as GET /market sends it. */
+export const candle = (
+  time: string,
+  [open, high, low, close]: [number, number, number, number],
+  [buy_volume, sell_volume, unknown_volume]: [number, number, number] = [100, 50, 10],
+): Candle => ({
+  time_tst: `2026-12-23T${time}:00+08:00`,
+  open,
+  high,
+  low,
+  close,
+  volume: buy_volume + sell_volume + unknown_volume,
+  buy_volume,
+  sell_volume,
+  unknown_volume,
+})
+
+/** The first two candles of 2330. The first one is worked out by hand in tests/test_market.py. */
+export const FIRST_CANDLE = candle('09:00', [1050, 1060, 1045, 1050], [1650, 1700, 600])
+export const SECOND_CANDLE = candle('09:05', [1050, 1065, 1045, 1055], [2050, 1700, 450])
+
+export function symbolWith(symbol: string, candles: Candle[], changes: object = {}): MarketSymbol {
+  const sum = (name: 'volume' | 'buy_volume' | 'sell_volume' | 'unknown_volume') =>
+    candles.reduce((total, each) => total + each[name], 0)
+  return {
+    symbol,
+    prev_close: symbol === '2330' ? 1050 : 185,
+    last_price: candles.at(-1)!.close,
+    change_pct: 0.48,
+    volume: sum('volume'),
+    buy_volume: sum('buy_volume'),
+    sell_volume: sum('sell_volume'),
+    unknown_volume: sum('unknown_volume'),
+    candles,
+    ...changes,
+  }
+}
+
+export const newsItem = (id: string, time: string, symbol: string, changes: object = {}) => ({
+  id,
+  timestamp_tst: `2026-12-23T${time}+08:00`,
+  symbol,
+  language: 'en',
+  headline: `[Mock] Headline of ${id}`,
+  body: `Body of ${id}.`,
+  ...changes,
+})
+
+/** The market shortly after 09:18, as the server sends it: news oldest first. */
+export const MARKET: Market = {
+  session_time_tst: '2026-12-23T09:18:08+08:00',
+  session_open_tst: '2026-12-23T09:00:00+08:00',
+  session_close_tst: '2026-12-23T13:30:00+08:00',
+  candle_minutes: 5,
+  symbols: [
+    symbolWith('2317', [candle('09:00', [185, 185.5, 184.5, 185.5])], { change_pct: 0.27 }),
+    symbolWith('2330', [FIRST_CANDLE, SECOND_CANDLE]),
+  ],
+  news: [
+    newsItem('N01', '08:45:00', '2330'),
+    newsItem('N07', '08:50:00', '2317'),
+    newsItem('N02', '09:10:00', '2330'),
+    newsItem('N04', '09:18:00', '2330'),
+  ],
+}
+
+/** Before the first replay, and right after a new one was started. */
+export const NO_MARKET: Market = {
+  session_time_tst: null,
+  session_open_tst: null,
+  session_close_tst: null,
+  candle_minutes: 5,
+  symbols: [],
+  news: [],
 }

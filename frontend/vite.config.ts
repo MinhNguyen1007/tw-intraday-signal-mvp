@@ -12,6 +12,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/alerts': API,
+      '/market': API,
       '/replay': API,
       '/ws': { target: API, ws: true },
     },

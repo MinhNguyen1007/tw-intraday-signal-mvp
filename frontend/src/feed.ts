@@ -2,17 +2,35 @@
 //
 // For every connection:
 //   1. Open the WebSocket and keep its messages aside.
-//   2. Load GET /alerts. Its `seq` says up to which change the list is complete.
-//   3. Show the list, then apply only messages with a higher seq.
+//   2. Load GET /alerts. Its `seq` says up to which change the list is complete. A page with a
+//      chart loads GET /market in the same way. The two may be from different moments.
+//   3. Show them, then apply to each only the messages with a higher seq than its own.
 // Loading the list first would miss whatever happens before the WebSocket is open.
 // A lost connection starts again at 1.
 
-import { type Alert, type List, type Message, type Replay, readList, readMessage } from './messages.ts'
+import {
+  type Alert,
+  type Market,
+  type Message,
+  type Replay,
+  readList,
+  readMarket,
+  readMessage,
+} from './messages.ts'
 
 export interface View {
   connection: 'CONNECTING' | 'LIVE' | 'RECONNECTING'
   replay: Replay | null // null: nothing has been loaded yet
   alerts: readonly Alert[] // in the order in which they were raised
+  market?: Market | null // null: not loaded yet. Missing: this feed does not ask for it.
+}
+
+const NO_MARKET = {
+  session_time_tst: null,
+  session_open_tst: null,
+  session_close_tst: null,
+  symbols: [],
+  news: [],
 }
 
 const FIRST_WAIT_MS = 500
@@ -24,6 +42,12 @@ export class Feed {
   #listeners = new Set<() => void>()
   #failures = 0 // in a row
   #disconnect = () => {}
+  #wantsMarket: boolean
+
+  constructor({ market = false } = {}) {
+    this.#wantsMarket = market
+    if (market) this.#view = { ...this.#view, market: null }
+  }
 
   // Both are given to useSyncExternalStore, which calls them without the object.
   getSnapshot = (): View => this.#view
@@ -47,9 +71,9 @@ export class Feed {
   #connect(): void {
     const ended = new AbortController() // stops everything that belongs to this connection
     const { signal } = ended
-    const socket = new WebSocket(socketUrl())
-    let early: Message[] | null = [] // null once the list is loaded
-    let seq = 0
+    const socket = new WebSocket(socketUrl(this.#wantsMarket))
+    let early: Message[] | null = [] // null once everything is loaded
+    const seq = { alerts: 0, market: 0 } // up to which change each of the two is complete
 
     const end = () => {
       ended.abort()
@@ -69,20 +93,37 @@ export class Feed {
     this.#disconnect = end
 
     const applyNew = (view: View, message: Message): View => {
-      if (message.seq <= seq) return view
-      seq = message.seq
-      return apply(view, message)
+      if (message.type !== 'market' && message.seq > seq.alerts) {
+        seq.alerts = message.seq
+        view = applyToAlerts(view, message)
+      }
+      if (view.market && message.seq > seq.market) {
+        seq.market = message.seq
+        if (message.type === 'reset') {
+          view = { ...view, market: { ...view.market, ...NO_MARKET } }
+        } else if (message.type === 'market') {
+          view = { ...view, market: merge(view.market, message.data) }
+        }
+      }
+      return view
     }
 
     const load = async () => {
-      const list = await loadList(signal).catch(() => null)
+      const [list, chart] = await Promise.all([
+        loadJson('/alerts', signal).then(readList),
+        this.#wantsMarket ? loadJson('/market', signal).then(readMarket) : undefined,
+      ])
       if (signal.aborted) return
-      if (!list) return lost()
+      if (!list || chart === null) return lost()
 
       clearTimeout(limit)
       this.#failures = 0
-      seq = list.seq
-      const loaded: View = { connection: 'LIVE', replay: list.replay, alerts: list.alerts }
+      seq.alerts = list.seq
+      let loaded: View = { connection: 'LIVE', replay: list.replay, alerts: list.alerts }
+      if (chart) {
+        seq.market = chart.seq
+        loaded = { ...loaded, market: chart.market }
+      }
       const view = (early ?? []).reduce(applyNew, loaded)
       early = null
       this.#show(view)
@@ -105,7 +146,7 @@ export class Feed {
   }
 }
 
-function apply(view: View, message: Message): View {
+function applyToAlerts(view: View, message: Exclude<Message, { type: 'market' }>): View {
   switch (message.type) {
     case 'reset':
       return { ...view, replay: message.data, alerts: [] }
@@ -124,13 +165,41 @@ function withAlert(alerts: readonly Alert[], alert: Alert): Alert[] {
     : [...alerts, alert]
 }
 
-async function loadList(signal: AbortSignal): Promise<List | null> {
-  const response = await fetch('/alerts', { signal, cache: 'no-store' })
-  return response.ok ? readList(await response.json()) : null
+/** Candles and news that the page has already are replaced, new ones are added. */
+function merge(old: Market, changes: Market): Market {
+  const symbols = changes.symbols.map((symbol) => {
+    const known = old.symbols.find((each) => each.symbol === symbol.symbol)
+    return { ...symbol, candles: merged(known?.candles ?? [], symbol.candles, (c) => c.time_tst) }
+  })
+  return {
+    ...changes,
+    // By name, as in GET /market: a symbol may trade for the first time after all others.
+    symbols: merged(old.symbols, symbols, (symbol) => symbol.symbol).toSorted((a, b) =>
+      a.symbol < b.symbol ? -1 : 1,
+    ),
+    news: merged(old.news, changes.news, (item) => item.id),
+  }
 }
 
-function socketUrl(): string {
-  const url = new URL('/ws/alerts', location.href)
+/** Items with the same key are the same thing. The new one takes the place of the old one. */
+function merged<T>(old: T[], changes: T[], key: (item: T) => string): T[] {
+  if (changes.length === 0) return old
+  const items = new Map([...old, ...changes].map((item) => [key(item), item]))
+  return [...items.values()]
+}
+
+/** null: no connection, an answer that is no JSON, or an error of the server. */
+async function loadJson(path: string, signal: AbortSignal): Promise<unknown> {
+  try {
+    const response = await fetch(path, { signal, cache: 'no-store' })
+    return response.ok ? await response.json() : null
+  } catch {
+    return null
+  }
+}
+
+function socketUrl(market: boolean): string {
+  const url = new URL(market ? '/ws/alerts?market=true' : '/ws/alerts', location.href)
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
   return url.href
 }
