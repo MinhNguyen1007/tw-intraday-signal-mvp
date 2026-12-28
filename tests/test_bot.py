@@ -361,7 +361,7 @@ def test_card4_nothing_that_happens_later_is_in_it(raised, run_engine):
         assert word not in text
 
 
-@pytest.mark.parametrize("symbol", ["<b>", "A&B", "&lt;", "a<b>c</i>", "_*[]()~`>#+-=|{}.!\\", "台積電"])
+@pytest.mark.parametrize("symbol", ["<b>", "A&B", "&lt;", "a<b>c</i>", "_*[]()~`>#+-=|{}.!\\", "測試股"])
 def test_card5_strange_characters_do_not_break_the_message(raised, symbol):
     alert = raised[FIRST_ALERT] | {"symbol": symbol, "alert_id": f"{symbol}-133"}
 

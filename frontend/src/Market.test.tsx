@@ -328,8 +328,8 @@ test('news5: what the open report cites is marked, and only that', async () => {
 })
 
 test('news6: a Chinese title is marked as such, for its letter forms', async () => {
-  await open({ ...MARKET, news: [newsItem('N07', '08:50:00', '2317', { headline: '[模擬]鴻海傳獲新訂單' })] })
-  expect(item('N07').querySelector('[lang="zh-Hant"]')!.textContent).toContain('鴻海')
+  await open({ ...MARKET, news: [newsItem('N07', '08:50:00', '2317', { headline: '[模擬]測試公司傳獲新訂單' })] })
+  expect(item('N07').querySelector('[lang="zh-Hant"]')!.textContent).toContain('測試公司')
 })
 
 // --- From one part to the other ---------------------------------------------
