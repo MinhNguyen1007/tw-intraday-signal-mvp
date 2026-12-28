@@ -116,7 +116,7 @@ const ROWS = '.alerts tbody tr, .stream li'
  * Rows of 40 pixels. The list scrolls inside of its frame, which begins at 400 pixels, or if
  * `page` is given with the page.
  */
-function layOut(list: 'alerts' | 'stream', page?: { scrolled: number }) {
+function layOut(list: 'alerts' | 'stream', page?: { scrolled: number }, rowHeight = 40) {
   const box = find(list === 'alerts' ? '.table .newest' : '.stream .newest')
   if (!page) box.style.overflowY = 'auto'
   else {
@@ -127,12 +127,12 @@ function layOut(list: 'alerts' | 'stream', page?: { scrolled: number }) {
     const scrolled = page ? page.scrolled : box.scrollTop
     const shown = (each: Element) => !page || !each.hasAttribute('data-more')
     if (this === box) {
-      const height = page ? [...box.querySelectorAll(ROWS)].filter(shown).length * 40 : 200
+      const height = page ? [...box.querySelectorAll(ROWS)].filter(shown).length * rowHeight : 200
       return new DOMRect(0, 400 - (page?.scrolled ?? 0), 800, height)
     }
     if (!box.contains(this)) return new DOMRect(0, 5000, 800, 40) // the other list, further down
     if (!this.matches(ROWS) || !shown(this)) return new DOMRect(0, 400, 0, 0)
-    return new DOMRect(0, 400 + [...this.parentElement!.children].indexOf(this) * 40 - scrolled, 800, 40)
+    return new DOMRect(0, 400 + [...this.parentElement!.children].indexOf(this) * rowHeight - scrolled, 800, rowHeight)
   })
   return box
 }
@@ -165,6 +165,19 @@ test('read1: who reads further down stays there, and sees how many alerts are ne
   await scrollTo(box, 0)
   expect(jump()).toBeNull()
   expect(document.activeElement).toBe(find('.alerts tbody tr button')) // the keyboard goes on there
+})
+
+test('read6: many new alerts do not add up to a drift', async () => {
+  // A row is 40.4 pixels high, but a list can only be scrolled by whole pixels. Each new alert
+  // would leave a rest of 0.4, and thirty of them 12 pixels.
+  await open(undefined, alertsUntil(20))
+  const box = layOut('alerts', undefined, 40.4)
+  let scrolled = 0
+  Object.defineProperty(box, 'scrollTop', { get: () => scrolled, set: (to: number) => (scrolled = Math.round(to)) })
+  await scrollTo(box, 200)
+  const before = topOf(clockAt(12))
+  for (let i = 20; i < 50; i++) await send('alert', alertAt(i))
+  expect(Math.abs(topOf(clockAt(12)) - before)).toBeLessThan(1)
 })
 
 test('read2: at the top the new alert comes into sight, and nothing has to be said', async () => {

@@ -30,6 +30,7 @@ interface State {
  */
 export class NewestFirst extends Component<Props, State> {
   box = createRef<HTMLDivElement>()
+  rest = 0 // less than a pixel that could not be scrolled, or many new rows would add up to a drift
   override state: State = {
     ...{ place: 'top', seen: null, newest: null, limit: FEW },
     ...{ list: this.props.list, reveal: null },
@@ -71,9 +72,13 @@ export class NewestFirst extends Component<Props, State> {
       if (own) box.scrollTop = 0
     } else if (held) {
       const isThere = held.held.isConnected && (own || !held.held.hasAttribute('data-more'))
-      const pushed = isThere ? topOf(held.held) - held.top : box.getBoundingClientRect().bottom - held.bottom
-      if (pushed !== 0 && own) box.scrollTop += pushed
-      else if (pushed !== 0) window.scrollBy(0, pushed)
+      const pushed = () =>
+        isThere ? topOf(held.held) - held.top : box.getBoundingClientRect().bottom - held.bottom
+      if (pushed() === 0) return
+      const by = pushed() + this.rest
+      if (own) box.scrollTop += by
+      else window.scrollBy(0, by)
+      this.rest = Math.max(-1, Math.min(pushed() + this.rest, 1))
     }
   }
 

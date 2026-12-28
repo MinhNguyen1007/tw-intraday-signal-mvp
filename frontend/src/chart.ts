@@ -192,7 +192,8 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
     const taken = pointer ? [place(pointer.position, pointer.text, 10)] : []
     for (const { position, text } of labels(width)) {
       const spot = place(position, text, 0)
-      if ([...boxes, ...taken].some((each) => overlap(each, spot))) continue
+      const withAir = { ...spot, left: spot.left - 4, right: spot.right + 4 }
+      if ([...boxes, ...taken].some((each) => overlap(each, withAir))) continue
       canvas.fillStyle = color.soft
       canvas.fillText(text, spot.left, middle)
     }
