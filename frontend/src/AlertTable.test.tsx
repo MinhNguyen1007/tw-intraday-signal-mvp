@@ -117,6 +117,12 @@ test('table7: in Vietnamese the words change, the codes and numbers do not', () 
   ])
 })
 
+test('table14: the cells that may take two lines are those of the signal and the position', () => {
+  const { page } = open([RAISED, SAMPLE_DAY[2]!]) // one that waits for its entry, one without a trade
+  const cells = [...page.querySelectorAll('td:is(.signal, .position)')].map((cell) => cell.textContent)
+  expect(cells).toEqual(['Large print', 'Waiting for entry', 'Large print', '–'])
+})
+
 test('table8: every row can be opened with the keyboard and says which one it is', () => {
   const { page } = open(SAMPLE_DAY.slice(0, 1))
   const button = page.querySelector('td button')!

@@ -1437,14 +1437,15 @@ fieldset:disabled input {
   font-variant-numeric: tabular-nums;
 }
 
-/* A number or a state is never broken over two lines. A smaller frame has no room for the longest
-   states, and there two lines are better than a table that is cut off. */
+/* A number or a state is never broken over two lines. Only a long signal or position is: the times
+   have two lines as well, so no row grows, and no other column gives way. A smaller frame has no room
+   for the longest states, and there two lines are better than a table that is cut off. */
 .results .table {
   container-type: inline-size;
 }
 
 @container (min-width: 860px) {
-  .alerts td:not(.signal) {
+  .alerts td:not(.signal, .position) {
     white-space: nowrap;
   }
 }

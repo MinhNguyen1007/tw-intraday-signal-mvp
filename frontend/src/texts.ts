@@ -333,7 +333,7 @@ const vi: Texts = {
   verifiedReports: 'Báo cáo VERIFIED',
   verifiedNote: 'Còn lại là báo cáo theo mẫu (FALLBACK)',
   netByTrade: 'Tỷ suất sinh lời ròng từng giao dịch',
-  noneClosed: 'Không có giao dịch đã đóng',
+  noneClosed: 'Không có giao dịch nào đã đóng',
   alertTime: 'giờ alert',
   averageGross: 'Tỷ suất sinh lời gộp trung bình',
   averageGrossNote: 'Chỉ tính chênh lệch giá, chưa trừ chi phí',

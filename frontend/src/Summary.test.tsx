@@ -158,7 +158,7 @@ test('glance8: as long as nothing is sold, a few words stand where the trades wi
   await open(IDLE, [], NO_SUMMARY)
   expect(list()).toBe('No closed trades')
   await click(find('button[lang="vi"]'))
-  expect(list()).toBe('Không có giao dịch đã đóng')
+  expect(list()).toBe('Không có giao dịch nào đã đóng')
   await click(find('button[lang="en"]'))
   await send('alert', held, { summary: { ...NO_SUMMARY, alerts: 1, buy_alerts: 1 } })
   expect(list()).toBe('No closed trades') // one is bought, which is not a result

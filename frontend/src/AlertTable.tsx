@@ -129,7 +129,7 @@ const Row = memo(function Row(props: {
       <td data-label={t.columns.shares} className="number">
         {formatCount(alert.signal.volume_shares)}
       </td>
-      <td data-label={t.columns.trade}>
+      <td data-label={t.columns.trade} className="position">
         {status === 'NOT_SIMULATED' ? <Note text={t.longOnly}>–</Note> : t.trade[status]}
       </td>
       <td data-label={t.columns.entry} className="number price">

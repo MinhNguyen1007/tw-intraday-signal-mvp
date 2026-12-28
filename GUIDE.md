@@ -341,7 +341,7 @@ npm --prefix frontend test
 npm --prefix frontend test
 ```
 
-There are 1,318 Python tests, which take one to two minutes, and 642 tests of the dashboard. The
+There are 1,318 Python tests, which take one to two minutes, and 643 tests of the dashboard. The
 README lists [the five groups that the task asks for](README.md#tests). These two are the same promise
 for the chart and the summary:
 

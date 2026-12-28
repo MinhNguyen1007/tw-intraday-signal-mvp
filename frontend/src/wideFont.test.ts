@@ -38,8 +38,8 @@ test('wide4: a font with higher letters is drawn smaller, and the build cannot u
   }
 })
 
-test('wide5: in the table only the name of the signal may take two lines', () => {
-  expect(bodyOf('.alerts td:not(.signal)')).toBe('white-space: nowrap;')
+test('wide5: in the table only the name of the signal and the position may take two lines', () => {
+  expect(bodyOf('.alerts td:not(.signal, .position)')).toBe('white-space: nowrap;')
 })
 
 test('wide6: the columns of the table add up to all of it', () => {
