@@ -3,7 +3,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { createPriceChart } from './chart.ts'
 import type { Alert } from './messages.ts'
 import { type Scene, sceneOf } from './scene.ts'
-import { MARKET, SAMPLE_DAY, alertWith, candle, symbolWith } from './testData.ts'
+import { MARKET, SAMPLE_DAY, alertWith, candle, newsItem, symbolWith } from './testData.ts'
 
 // What chart.ts draws itself: marks, trades and labels. The library is replaced by one in which
 // a candle is 15 pixels wide and a price step of 1 is 2 pixels high. The canvas notes down every
@@ -169,6 +169,27 @@ test('net6: a click on a mark chooses its alert', () => {
   chart.show(sceneWith(null))
   library.click({ point: SALE, paneIndex: 0 })
   expect(onPick).toHaveBeenCalledWith({ kind: 'alert', id: first.alert_id })
+})
+
+test('hover1: the mouse on news shows the candle of its second, and none for news from before 09:00', () => {
+  const news = [newsItem('N01', '08:45:00', '2330'), newsItem('N04', '10:04:59', '2330')]
+  const market = { ...MARKET, symbols: [symbolWith('2330', candles)], news }
+  chart.show(sceneOf(market, market.symbols[0]!, [], null, null))
+  // 10:04:59 is 3899 s, at the end of its candle. The mouse is on the edge of the next one.
+  const on = (x: number, time: string) =>
+    library.move({ point: { x, y: HEIGHT - 8.5 }, paneIndex: 1, time: Date.parse(`2026-12-23T${time}+08:00`) / 1000 })
+  on(xOf(3899 / 300 - 0.5) + 2, '10:05:00')
+  expect(onHover).toHaveBeenLastCalledWith('2026-12-23T10:00:00+08:00')
+  on(6, '09:00:00') // where the mark of 08:45 stands
+  expect(onHover).toHaveBeenLastCalledWith(null)
+})
+
+test('tap2: a tap on the last candle chooses it while news is open', () => {
+  const news = [newsItem('N04', '09:18:00', '2330')]
+  const market = { ...MARKET, symbols: [symbolWith('2330', candles)], news }
+  chart.show(sceneOf(market, market.symbols[0]!, [], null, 'N04'))
+  library.click({ point: { x: 700, y: 5 }, paneIndex: 0, time: Date.parse(candles.at(-1)!.time_tst) / 1000 })
+  expect(onHover).toHaveBeenLastCalledWith(candles.at(-1)!.time_tst)
 })
 
 test('tap1: a tap on the last candle follows the newest one, unless an alert is open', () => {

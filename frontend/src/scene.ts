@@ -35,6 +35,7 @@ export interface NewsMark {
   id: string
   position: number
   clock: string
+  inSession: boolean // if not, it stands at the edge, and the candle there is not its own
   open: boolean
 }
 
@@ -90,6 +91,7 @@ export function sceneOf(
         id: item.id,
         position: positionOf(item.timestamp_tst, market),
         clock: formatClock(item.timestamp_tst, 'TST'),
+        inSession: isInSession(item.timestamp_tst, market),
         open: item.id === openNews,
       })),
   }
@@ -99,6 +101,12 @@ export function sceneOf(
 export function positionOf(time: string, session: Session): number {
   const { open, count, length } = periods(session)
   return Math.min(Math.max((Date.parse(time) - open) / length, 0), count) - 0.5
+}
+
+function isInSession(time: string, session: Session): boolean {
+  const { open, count, length } = periods(session)
+  const since = Date.parse(time) - open
+  return 0 <= since && since <= count * length
 }
 
 /** The same moment in minutes after the session has begun, see view.ts. */
@@ -213,10 +221,17 @@ const moved = <Spot extends { left: number; right: number }>(spot: Spot, by: num
 
 /** The candle that has the ticks of this moment. */
 export function candleAt(position: number, candles: Candle[], session: Session): Candle | undefined {
-  const { count } = periods(session)
-  const index = Math.min(Math.floor(position + 0.5), count - 1)
+  const index = periodAt(position, session)
   return candles.find((candle) => positionOf(candle.time_tst, session) + 0.5 === index)
 }
+
+/** When that candle begins, also if there was no tick and so there is none. */
+export const candleStart = (position: number, session: Session): string =>
+  new Date(slotsOf(session)[periodAt(position, session)]! * 1000).toISOString()
+
+/** The end of the session belongs to its last candle. */
+const periodAt = (position: number, session: Session) =>
+  Math.min(Math.floor(position + 0.5), periods(session).count - 1)
 
 function periods({ session_open_tst: open, session_close_tst: close, candle_minutes }: Session) {
   if (open === null || close === null) return { open: 0, count: 0, length: MINUTE }

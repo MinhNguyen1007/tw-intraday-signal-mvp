@@ -628,6 +628,87 @@ test('figures5: an alert that is older than its candle on the page shows the new
   expect(shownPeriod()).toBe('09:20–09:25')
 })
 
+const newsButton = (id: string) => item(id).querySelector('button')!
+const NO_FIGURES = 'Open – High – Low – Close – Volume – Buy – Sell – Unknown –'
+
+test('figures6: of an alert and a piece of news, the one that was clicked last', async () => {
+  await openLater()
+  await click(row(FIRST_2330)) // 09:15:10
+  await click(newsButton('N02')) // 09:10:00, the first moment of its candle
+  expect(words(find('.readout'))).toBe(
+    '09:10–09:15 TST Open 1,060 High 1,060 Low 1,045 Close 1,050 Volume 4,050 Buy 1,450 Sell 2,250 Unknown 350 Deselect',
+  )
+  point('09:05') // the mouse still comes first
+  expect(shownPeriod()).toBe('09:05–09:10')
+  point(null)
+  expect(shownPeriod()).toBe('09:10–09:15')
+  // It stays there while the replay goes on.
+  await sendMarket({ symbols: [symbolWith('2330', [candle('09:25', [1065, 1070, 1065, 1070])])] })
+  expect(shownPeriod()).toBe('09:10–09:15')
+
+  await click(row(FIRST_2330)) // the alert again, although it was open all the time
+  expect(shownPeriod()).toBe('09:15–09:20')
+  await act(async () => chart().handlers.onPick({ kind: 'news', id: 'N02' })) // now on the chart
+  expect(shownPeriod()).toBe('09:10–09:15')
+  await click(newsButton('N02')) // closed, so the alert is what is left
+  expect(shownPeriod()).toBe('09:15–09:20')
+})
+
+test('figures7: news from before 09:00 shows its time, and the figures of no candle at all', async () => {
+  await openLater()
+  await click(row(FIRST_2330))
+  await click(newsButton('N01')) // 08:45:00
+  expect(words(find('.readout'))).toBe(`08:45:00 TST ${NO_FIGURES} Deselect`)
+  expect(charts).toHaveLength(1) // and the chart is still there
+  await click(row(FIRST_2330))
+  expect(shownPeriod()).toBe('09:15–09:20')
+})
+
+test('figures8: news that is older than its candle on the page has no figures until that comes', async () => {
+  await open()
+  await click(symbol('2330'))
+  await sendMarket({ news: [newsItem('N08', '09:22:00', '2330')] })
+  await click(newsButton('N08'))
+  expect(words(find('.readout'))).toBe(`09:20–09:25 TST ${NO_FIGURES}`)
+  await sendMarket({ symbols: [symbolWith('2330', [candle('09:20', [1060, 1065, 1055, 1065], [500, 300, 0])])] })
+  expect(words(find('.readout'))).toBe(
+    '09:20–09:25 TST Open 1,060 High 1,065 Low 1,055 Close 1,065 Volume 800 Buy 500 Sell 300 Unknown 0',
+  )
+})
+
+test('figures9: news without an alert, and closing it brings the newest candle back', async () => {
+  await openLater()
+  await click(newsButton('N02'))
+  expect(shownPeriod()).toBe('09:10–09:15')
+  expect(deselect()).toBeNull() // that button is about an alert
+  await click(newsButton('N02'))
+  expect(shownPeriod()).toBe('09:20–09:25')
+})
+
+test('figures10: a candle chosen with a finger is forgotten when news is chosen', async () => {
+  await openLater()
+  point('09:05')
+  await click(newsButton('N02'))
+  expect(shownPeriod()).toBe('09:10–09:15')
+  point('09:05')
+  await click(newsButton('N02'))
+  expect(shownPeriod()).toBe('09:20–09:25')
+})
+
+test('figures11: what was clicked counts on the chart of its own symbol only', async () => {
+  await openLater()
+  await click(row(FIRST_2330))
+  await click(newsButton('N07')) // about 2317, at 08:50:00
+  expect(words(find('.readout'))).toBe(`08:50:00 TST ${NO_FIGURES}`)
+  await click(symbol('2330')) // the news has no place here, but the alert has
+  expect(shownPeriod()).toBe('09:15–09:20')
+  await click(newsButton('N02'))
+  await click(symbol('2317'))
+  expect(shownPeriod()).toBe('09:15–09:20') // the newest candle of 2317
+  await click(symbol('2330'))
+  expect(shownPeriod()).toBe('09:10–09:15')
+})
+
 test('tab1: the arrow keys go from one tab to the other', async () => {
   await open()
   act(() => tabNamed('News').focus())

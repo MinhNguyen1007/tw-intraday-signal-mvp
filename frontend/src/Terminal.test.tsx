@@ -627,6 +627,31 @@ test('minute2: the server adds up the candles, the page only shows them', async 
   expect(chart().scene.candles).toEqual(odd.minute_candles)
 })
 
+test('minute3: the figures of the news that was clicked, for candles of both lengths', async () => {
+  const market = marketUntil(98)
+  const quiet = market.symbols.map((each) => ({
+    ...each,
+    minute_candles: each.minute_candles.filter((_, minute) => minute !== 40), // no tick from 09:40 to 09:41
+  }))
+  const news = [newsItem('N05', '09:33:20', '2317'), newsItem('N06', '09:40:30', '2317')]
+  await open({ ...market, symbols: quiet, news })
+  const [sixth, fifth] = all('.stream li button') as [HTMLElement, HTMLElement]
+  const line = () => find('.readout').textContent!
+  await click(all('.alerts tbody tr').at(-1)!)
+  await click(fifth)
+  expect(line()).toContain('09:30–09:35')
+  await click(tool('1m'))
+  expect(line()).toContain('09:33–09:34')
+  expect(line()).toContain('1,055')
+
+  // Not the minute before or after, whose figures would look like those of the news.
+  await click(sixth)
+  expect(line()).toMatch(/^09:40–09:41 TST\D*$/)
+  await click(tool('5m'))
+  expect(line()).toContain('09:40–09:45')
+  expect(line()).toContain('1,055')
+})
+
 test('viet2: the new labels are there in Vietnamese', async () => {
   await open(undefined, alertsUntil(20))
   await click(find('button[lang="vi"]'))

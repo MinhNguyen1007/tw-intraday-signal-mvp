@@ -357,10 +357,11 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
   chart.subscribeClick((event) => {
     const mark = markUnder(event)
     if (mark) return handlers.onPick({ kind: mark.kind, id: mark.id })
-    // A finger does not hover, so a tap chooses the candle. Without an open alert the last one is
-    // shown anyway, and choosing none means that the next one takes its place when it begins.
+    // A finger does not hover, so a tap chooses the candle. Without an open alert or news the last
+    // one is shown anyway, and choosing none means that the next one takes its place when it begins.
     const candle = candleFrom(event.time)
-    const shownAnyway = candle === scene?.candles.at(-1) && !scene?.alerts.some((mark) => mark.open)
+    const isChosen = [...(scene?.alerts ?? []), ...(scene?.news ?? [])].some((mark) => mark.open)
+    const shownAnyway = candle === scene?.candles.at(-1) && !isChosen
     handlers.onHover(candle && !shownAnyway ? candle.time_tst : null)
   })
   let onMark = false
@@ -370,7 +371,8 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
     // the one that is a pixel closer to the mouse.
     const mark = markUnder(event)
     const candle = mark ? candleAt(mark.position, scene.candles, scene.session) : candleFrom(event.time)
-    handlers.onHover(candle?.time_tst ?? null)
+    const isOwn = mark?.kind !== 'news' || scene.news.find(({ id }) => id === mark.id)!.inSession
+    handlers.onHover((isOwn && candle?.time_tst) || null)
     const alert = mark?.kind === 'alert' ? mark.id : null
     if (alert !== pointedAlert) {
       pointedAlert = alert
@@ -418,7 +420,8 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
       const before = { scene, view }
       scene = next
       view = nextView ?? whole(dayOf(next))
-      const openIn = (each: Scene | null) => each?.alerts.find((mark) => mark.open)?.id
+      const openIn = (each: Scene) =>
+        [...each.alerts, ...each.news].flatMap((mark) => (mark.open ? mark.id : [])).join()
       if (before.scene && (before.scene.symbol !== next.symbol || openIn(before.scene) !== openIn(next))) {
         chart.clearCrosshairPosition() // a finger leaves it where it was
       }

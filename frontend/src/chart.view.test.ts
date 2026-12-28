@@ -291,4 +291,7 @@ test('finger1: another alert or symbol ends what a finger has left on the chart'
   expect(library.cleared).toBe(0)
   chart.show(sceneWith(5, 270, SAMPLE_DAY, FIRST.alert_id), view(0, 90))
   expect(library.cleared).toBe(1)
+  const { news: _, ...scene } = sceneWith(5, 270, SAMPLE_DAY, FIRST.alert_id)
+  chart.show({ ...scene, news: [{ id: 'N02', position: 1.5, clock: '09:10:00', inSession: true, open: true }] }, view(0, 90))
+  expect(library.cleared).toBe(2) // and so does a piece of news
 })

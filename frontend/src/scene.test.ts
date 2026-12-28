@@ -221,9 +221,17 @@ test('draw7: only the chosen alert and the chosen news are highlighted', () => {
   expect(news.filter((mark) => mark.open).map((mark) => mark.id)).toEqual(['N02'])
 })
 
+test('draw9: only news from 09:00 to 13:30 belongs to a candle', () => {
+  const clocks = ['08:59:59', '09:00:00', '13:29:59', '13:30:00', '13:30:01']
+  const news = clocks.map((clock, i) => newsItem(`N${i}`, clock, '2330'))
+  const marks = sceneOf({ ...day, news }, day.symbols[1]!, [], null, null).news
+  // 13:30:00 is the closing auction, whose ticks are in the last candle.
+  expect(marks.map((mark) => mark.inSession)).toEqual([false, true, true, true, false])
+})
+
 test('draw8: news from before the session keeps its real time in words', () => {
   const before = { ...day, news: [newsItem('N01', '08:45:00', '2330')] }
   expect(sceneOf(before, day.symbols[1]!, [], null, null).news).toEqual([
-    { id: 'N01', position: -0.5, clock: '08:45:00', open: false },
+    { id: 'N01', position: -0.5, clock: '08:45:00', inSession: false, open: false },
   ])
 })

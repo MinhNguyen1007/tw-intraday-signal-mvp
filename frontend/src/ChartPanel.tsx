@@ -3,7 +3,7 @@ import { type Picked, type PriceChart, createPriceChart } from './chart.ts'
 import { formatCount, formatPeriod, formatPrice } from './format.ts'
 import type { Candle } from './messages.ts'
 import { Note } from './Note.tsx'
-import { type Scene, candleAt, dayOf, minuteOf } from './scene.ts'
+import { type Scene, candleAt, candleStart, dayOf, minuteOf } from './scene.ts'
 import type { Texts } from './texts.ts'
 import {
   type Day,
@@ -44,20 +44,17 @@ export function ChartPanel({ scene, goal, minutes, onMinutes, onPick, onDeselect
   const open = scene?.alerts.find((mark) => mark.open)
   const { day, view, change } = useView(scene, goal)
 
+  const news = scene?.news.find((mark) => mark.open)
+
   // A finger leaves no candle, as a mouse does. So a new choice has to end the old one.
   // chart.ts takes away the lines that it has left.
-  const choice = `${scene?.symbol} ${open?.id} ${scene?.session.candle_minutes}`
+  const choice = `${scene?.symbol} ${open?.id} ${news?.id} ${scene?.session.candle_minutes}`
   const [oldChoice, setOldChoice] = useState(choice)
   if (choice !== oldChoice) {
     setOldChoice(choice)
     setHovered(null)
   }
 
-  const candles = scene?.candles ?? []
-  const candle =
-    candles.find((each) => each.time_tst === hovered) ??
-    (open && candleAt(open.position, candles, scene!.session)) ??
-    candles.at(-1)
   const step = (factor: number) => {
     const minute = (position: number) => (position + 0.5) * scene!.session.candle_minutes
     const chosen = open && { moment: minute(open.position), end: open.exit && minute(open.exit.position) }
@@ -65,11 +62,11 @@ export function ChartPanel({ scene, goal, minutes, onMinutes, onPick, onDeselect
   }
   return (
     <section className="panel chart">
-      {scene && candle && day && view ? (
+      {scene && day && view ? (
         <>
           <div className="of-symbol">
             <strong>{scene.symbol}</strong>
-            <Readout candle={candle} minutes={scene.session.candle_minutes} onDeselect={open && onDeselect} t={t} />
+            <Readout {...figuresOf(scene, hovered)} onDeselect={open && onDeselect} t={t} />
           </div>
           <Plot
             scene={scene}
@@ -100,6 +97,27 @@ export function ChartPanel({ scene, goal, minutes, onMinutes, onPick, onDeselect
       )}
     </section>
   )
+}
+
+interface Figures {
+  time: string
+  candle: Candle | null // null: there was no trade then
+}
+
+/** The candle under the mouse, or else of what was clicked last, or else the newest one. */
+function figuresOf({ session, candles, alerts, news }: Scene, hovered: string | null): Figures {
+  const pointed = candles.find((each) => each.time_tst === hovered)
+  // To choose an alert closes the news, so news that is open was chosen after the alert.
+  const item = pointed ? undefined : news.find((mark) => mark.open)
+  if (item) {
+    // Where it has no candle, the figures of another one would look like its own.
+    if (!item.inSession) return { time: item.clock, candle: null }
+    const time = formatPeriod(candleStart(item.position, session), session.candle_minutes)
+    return { time, candle: candleAt(item.position, candles, session) ?? null }
+  }
+  const alert = alerts.find((mark) => mark.open)
+  const candle = pointed ?? (alert && candleAt(alert.position, candles, session)) ?? candles.at(-1)!
+  return { time: formatPeriod(candle.time_tst, session.candle_minutes), candle }
 }
 
 /** The part of the session that is in sight. It starts with all of it. */
@@ -237,39 +255,39 @@ function Tools(props: {
   )
 }
 
-function Readout(props: {
-  candle: Candle
-  minutes: number
+function Readout(props: Figures & {
   onDeselect?: () => void // missing: no alert is open on this chart
   t: Texts
 }) {
-  const { candle, minutes, onDeselect, t } = props
+  const { time, candle, onDeselect, t } = props
+  const written = (value: number | undefined, format: (value: number) => string) =>
+    value === undefined ? '–' : format(value)
   const prices = [
-    [t.open, candle.open],
-    [t.high, candle.high],
-    [t.low, candle.low],
-    [t.close, candle.close],
+    [t.open, candle?.open],
+    [t.high, candle?.high],
+    [t.low, candle?.low],
+    [t.close, candle?.close],
   ] as const
   const volumes = [
-    ['buy', t.buy, t.buyNote, candle.buy_volume],
-    ['sell', t.sell, t.sellNote, candle.sell_volume],
-    ['unknown', t.unknown, t.unknownNote, candle.unknown_volume],
+    ['buy', t.buy, t.buyNote, candle?.buy_volume],
+    ['sell', t.sell, t.sellNote, candle?.sell_volume],
+    ['unknown', t.unknown, t.unknownNote, candle?.unknown_volume],
   ] as const
   return (
     <p className="readout">
-      <b>{formatPeriod(candle.time_tst, minutes)} TST</b>
+      <b>{time} TST</b>
       {prices.map(([label, value]) => (
         <span key={label}>
-          {label} <b>{formatPrice(value)}</b>
+          {label} <b>{written(value, formatPrice)}</b>
         </span>
       ))}
       <span>
-        {t.volume} <b>{formatCount(candle.volume)}</b>
+        {t.volume} <b>{written(candle?.volume, formatCount)}</b>
       </span>
       {volumes.map(([side, label, note, value]) => (
         <span key={side}>
           <i className="swatch" style={{ background: `var(--${side})` }} />
-          <Note text={note}>{label}</Note> <b>{formatCount(value)}</b>
+          <Note text={note}>{label}</Note> <b>{written(value, formatCount)}</b>
         </span>
       ))}
       {onDeselect && (
