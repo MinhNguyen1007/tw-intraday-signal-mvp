@@ -1,1 +1,3 @@
 * text=auto eol=lf
+# cmd.exe can miss a label in a file without CRLF.
+*.cmd text eol=crlf
