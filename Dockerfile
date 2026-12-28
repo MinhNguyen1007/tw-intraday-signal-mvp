@@ -21,12 +21,12 @@ RUN mkdir logs var
 
 EXPOSE 8000
 # The list of alerts needs the server and the database. http.client ignores proxy settings.
+# app/serve.py knows this address and keeps it out of the log.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD ["python", "-c", "\
 from http.client import HTTPConnection; \
 server = HTTPConnection('127.0.0.1', 8000, timeout=4); \
-server.request('GET', '/alerts'); \
+server.request('GET', '/alerts?healthcheck'); \
 exit(server.getresponse().status != 200)"]
 
 ENTRYPOINT ["sh", "/app/docker-entrypoint.sh"]
-# 0.0.0.0 is needed inside a container. docker-compose.yml opens the port only to this computer.
-CMD ["python", "-m", "uvicorn", "app.api:app", "--host", "0.0.0.0", "--timeout-graceful-shutdown", "3"]
+CMD ["python", "-m", "app.serve"]

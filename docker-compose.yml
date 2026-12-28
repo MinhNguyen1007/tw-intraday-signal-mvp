@@ -1,4 +1,4 @@
-# docker compose up --build, then open http://127.0.0.1:8000/
+# docker compose up --build, then open the link at the end of the log.
 services:
   app:
     build: .
@@ -12,6 +12,8 @@ services:
       - path: .env
         required: false
     environment:
+      # The port above, for the link in the log.
+      APP_PORT: ${APP_PORT:-8000}
       # Ollama runs on the computer. Inside a container, localhost is the container itself.
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
     extra_hosts:
