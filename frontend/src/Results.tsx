@@ -26,6 +26,7 @@ export function Results({ view, language }: { view: View; language: Language }) 
   const [tab, setTab] = useState<Tab>('news')
   const [minutes, setMinutes] = useState<CandleMinutes>(5)
   const [onlySymbol, setOnlySymbol] = useState(false) // in the table
+  const [onlySymbolNews, setOnlySymbolNews] = useState(false)
   // New objects for every click, so that a second one scrolls again and moves the chart again.
   const [openedNews, setOpenedNews] = useState<{ id: string } | null>(null)
   const [opened, setOpened] = useState<{ id: string; onChart: boolean } | null>(null)
@@ -99,6 +100,7 @@ export function Results({ view, language }: { view: View; language: Language }) 
   const cited = typeof report === 'object' ? report.claims.flatMap((claim) => claim.citations) : []
   // The newest on top, as in the news.
   const rows = alerts.filter((row) => !onlySymbol || row.symbol === symbol).toReversed()
+  const newsRows = news.filter((item) => !onlySymbolNews || item.symbol === symbol).toReversed()
 
   return (
     <div className="results">
@@ -140,7 +142,7 @@ export function Results({ view, language }: { view: View; language: Language }) 
             reveal={opened}
             t={t}
           >
-            {(limit) =>
+            {(from, to) =>
               rows.length === 0 ? (
                 <p className="empty">{t.noAlerts}</p>
               ) : (
@@ -148,7 +150,8 @@ export function Results({ view, language }: { view: View; language: Language }) 
                   alerts={rows}
                   selected={alertId}
                   arrived={arrived}
-                  limit={limit}
+                  from={from}
+                  to={to}
                   onSelect={selectAlert}
                   t={t}
                 />
@@ -163,12 +166,21 @@ export function Results({ view, language }: { view: View; language: Language }) 
           tab={tab}
           onTab={setTab}
           labels={[
-            ['news', t.news, news.length],
+            ['news', t.news, newsRows.length],
             ['report', t.report, null],
           ]}
         />
         <section className="stream" id="news" role="tabpanel" aria-labelledby="news-tab" hidden={tab !== 'news'}>
-          <NewsStream news={news} symbol={symbol} open={openedNews} cited={cited} onOpen={openNews} t={t} />
+          <NewsStream
+            news={newsRows}
+            symbol={symbol}
+            onlySymbol={onlySymbolNews}
+            onFilter={setOnlySymbolNews}
+            open={openedNews}
+            cited={cited}
+            onOpen={openNews}
+            t={t}
+          />
         </section>
         <ReportPanel
           alert={alert}

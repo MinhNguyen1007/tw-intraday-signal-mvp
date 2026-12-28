@@ -132,7 +132,8 @@ function layOut(list: 'alerts' | 'stream', page?: { scrolled: number }, rowHeigh
     }
     if (!box.contains(this)) return new DOMRect(0, 5000, 800, 40) // the other list, further down
     if (!this.matches(ROWS) || !shown(this)) return new DOMRect(0, 400, 0, 0)
-    return new DOMRect(0, 400 + [...this.parentElement!.children].indexOf(this) * rowHeight - scrolled, 800, rowHeight)
+    const above = [...this.parentElement!.children].filter(shown).indexOf(this)
+    return new DOMRect(0, 400 + above * rowHeight - scrolled, 800, rowHeight)
   })
   return box
 }
@@ -212,6 +213,32 @@ test('read4: news is read in the same way', async () => {
   expect(jump()!.textContent).toBe('2 mới')
 })
 
+test('read7: news that is open is being read, so it stays, although the list is at its top', async () => {
+  const news = Array.from({ length: 20 }, (_, i) => newsItem(`N${i + 10}`, `${clockAt(i)}:00`, '2330'))
+  await open({ ...marketUntil(100), news })
+  const box = layOut('stream')
+  const more = (id: string) => sendMarket({ news: [newsItem(id, '09:40:00', '2317')] })
+  await more('N30') // nothing is open: it comes into sight
+  expect(box.scrollTop).toBe(0)
+  await click(all('.stream li button')[1]!) // N29
+  const before = topOf('N29')
+  await more('N31')
+  expect(topOf('N29')).toBe(before)
+  expect(box.scrollTop).toBe(40)
+  expect(jump()!.textContent).toBe('1 new')
+})
+
+test('read8: news that was opened and left above or below holds nothing', async () => {
+  const news = Array.from({ length: 20 }, (_, i) => newsItem(`N${i + 10}`, `${clockAt(i)}:00`, '2330'))
+  await open({ ...marketUntil(100), news })
+  const box = layOut('stream')
+  await click(all('.stream li button')[10]!) // 10 * 40 = 400 pixels down, in a frame of 200
+  await scrollTo(box, 0)
+  await sendMarket({ news: [newsItem('N30', '09:40:00', '2317')] })
+  expect(box.scrollTop).toBe(0)
+  expect(jump()).toBeNull()
+})
+
 test('read5: a new replay begins at the top, with nothing left to announce', async () => {
   await open(undefined, alertsUntil(20))
   const box = layOut('alerts')
@@ -234,6 +261,17 @@ test('filter1: all alerts, or only those of the chosen symbol', async () => {
   expect(symbols()).toEqual(['2330', '2330', '2330', '2330'])
   await choose('all')
   expect(symbols()).toHaveLength(7)
+})
+
+test('filter4: the number of news is that of the list, as with the alerts', async () => {
+  const news = [newsItem('N1', '09:10:00', '2330'), newsItem('N2', '09:20:00', '2317'), newsItem('N3', '09:30:00', '2330')]
+  await open({ ...marketUntil(100), news })
+  const count = () => find('#news-tab .count').textContent
+  expect(count()).toBe('3')
+  await click(find('input[name="news"][value="symbol"]')) // the chart shows 2317
+  expect(count()).toBe('1')
+  await click(find('input[name="symbol"][value="2330"]'))
+  expect(count()).toBe('2')
 })
 
 test('filter2: another list is read from its beginning', async () => {
@@ -290,8 +328,38 @@ test('phone3: in the middle of the rows none is pushed out while somebody reads'
   const before = topOf(clockAt(16))
   await send('alert', alertAt(20))
   expect(topOf(clockAt(16))).toBe(before)
-  expect(onPhone()).toEqual([20, 19, 18, 17, 16, 15].map(clockAt)) // one more, so 15 is still there
+  expect(onPhone()).toEqual([19, 18, 17, 16, 15].map(clockAt)) // 20 waits, so 15 is still there
   expect(jump()!.textContent).toBe('1 new')
+})
+
+test('phone5: the page grows no longer, however many alerts come while somebody reads', async () => {
+  await open(undefined, alertsUntil(20))
+  const page = { scrolled: 0 }
+  layOut('alerts', page)
+  // The last alert is still in sight, but it is the news below it that is read.
+  page.scrolled = 400 + 170
+  await act(() => window.dispatchEvent(new Event('scroll')))
+  for (let i = 20; i < 50; i++) await send('alert', alertAt(i))
+  expect(page.scrolled).toBe(570)
+  expect(onPhone()).toEqual([19, 18, 17, 16, 15].map(clockAt))
+  expect(jump()!.textContent).toBe('30 new')
+  expect(document.querySelector('.table .show-more')!.textContent).toBe('Show more · 15') // older ones
+
+  await click(jump()!)
+  await act(() => window.dispatchEvent(new Event('scroll')))
+  expect(onPhone()).toEqual([49, 48, 47, 46, 45].map(clockAt))
+  expect(jump()).toBeNull()
+})
+
+test('phone6: an alert that waits is shown when it is chosen on the chart', async () => {
+  await open(undefined, alertsUntil(20))
+  const page = { scrolled: 0 }
+  layOut('alerts', page)
+  page.scrolled = 400 + 100
+  await act(() => window.dispatchEvent(new Event('scroll')))
+  await send('alert', alertAt(20))
+  await act(async () => chart().handlers.onPick({ kind: 'alert', id: '2330-20' }))
+  expect(onPhone()).toContain(clockAt(20))
 })
 
 test('phone4: below the rows, for example at a report, nothing moves', async () => {
@@ -390,6 +458,26 @@ test('strip5: the symbol of a chosen alert comes into sight', async () => {
   expect(strip.scrollLeft).toBe(500) // 8 cards of 100 end at 800, and 800 - 300 = 500
 })
 
+test('strip6: the chosen symbol is in sight again after a new replay', async () => {
+  // The two buttons at the ends take 100 pixels from the row, but only once they are there.
+  await open(marketUntil(20, NAMES), [])
+  const strip = find('.symbols')
+  const width = () => (all('.symbols-more').length > 0 ? 300 : 400)
+  Object.defineProperty(strip.parentElement!, 'clientWidth', { value: 400 })
+  Object.defineProperty(strip, 'scrollWidth', { get: () => strip.children.length * 100 })
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    if (this === strip) return new DOMRect(0, 0, width(), 50)
+    if (!this.matches('.symbols label')) return new DOMRect()
+    return new DOMRect([...strip.querySelectorAll('label')].indexOf(this as never) * 100 - strip.scrollLeft, 0, 100, 50)
+  })
+  await click(find('input[name="symbol"][value="2002"]')) // the fourth card
+  await send('reset', { ...REPLAY, session_time_tst: null })
+  strip.scrollLeft = 0
+  await sendMarket({ symbols: NAMES.map((name) => symbolUntil(name, 20)) })
+  expect(all('.symbols-more')).toHaveLength(2)
+  expect(strip.scrollLeft).toBe(100) // it ends at 400, and 400 - 300 = 100
+})
+
 // --- The part of the session that the chart shows ---------------------------
 
 const tool = (name: string) => buttonNamed(name, '.chart')!
@@ -434,6 +522,21 @@ test('zoom3: the keys do what the mouse does', async () => {
   expect(view().to - view().from).toBeLessThan(135)
   press('-')
   expect(view().to - view().from).toBeCloseTo(135, 10)
+})
+
+test('zoom4: the keys + and − do what the buttons do', async () => {
+  await open()
+  const press = (key: string) =>
+    act(() => {
+      find('.plot').dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+    })
+  await click(tool('Zoom in'))
+  const byButton = view()
+  await click(tool('Fit'))
+  press('+')
+  expect(view()).toEqual(byButton)
+  press('-')
+  expect(view()).toEqual({ from: 0, to: 270 })
 })
 
 test('live1: the chart goes along with the newest candle', async () => {

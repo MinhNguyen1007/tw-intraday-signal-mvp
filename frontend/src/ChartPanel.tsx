@@ -45,6 +45,7 @@ export function ChartPanel({ scene, goal, minutes, onMinutes, onPick, onDeselect
   const { day, view, change } = useView(scene, goal)
 
   // A finger leaves no candle, as a mouse does. So a new choice has to end the old one.
+  // chart.ts takes away the lines that it has left.
   const choice = `${scene?.symbol} ${open?.id} ${scene?.session.candle_minutes}`
   const [oldChoice, setOldChoice] = useState(choice)
   if (choice !== oldChoice) {
@@ -57,6 +58,11 @@ export function ChartPanel({ scene, goal, minutes, onMinutes, onPick, onDeselect
     candles.find((each) => each.time_tst === hovered) ??
     (open && candleAt(open.position, candles, scene!.session)) ??
     candles.at(-1)
+  const step = (factor: number) => {
+    const minute = (position: number) => (position + 0.5) * scene!.session.candle_minutes
+    const chosen = open && { moment: minute(open.position), end: open.exit && minute(open.exit.position) }
+    change((old, day) => stepped(old, factor, chosen ?? null, day))
+  }
   return (
     <section className="panel chart">
       {scene && candle && day && view ? (
@@ -71,6 +77,7 @@ export function ChartPanel({ scene, goal, minutes, onMinutes, onPick, onDeselect
             onHover={setHovered}
             onPick={onPick}
             onZoom={(factor, minute) => change((old, day) => zoomed(old, factor, minute, day))}
+            onStep={step}
             onMove={(by) => change((old, day) => moved(old, by, day))}
             label={t.chartOf(scene.symbol)}
           />
@@ -81,14 +88,7 @@ export function ChartPanel({ scene, goal, minutes, onMinutes, onPick, onDeselect
               day={day}
               minutes={minutes}
               onMinutes={onMinutes}
-              onStep={(factor) => {
-                const minute = (position: number) => (position + 0.5) * scene.session.candle_minutes
-                const chosen = open && {
-                  moment: minute(open.position),
-                  end: open.exit && minute(open.exit.position),
-                }
-                change((old, day) => stepped(old, factor, chosen ?? null, day))
-              }}
+              onStep={step}
               onFit={() => change((_, day) => whole(day))}
               onLatest={() => change(latest)}
               t={t}
@@ -133,6 +133,7 @@ function Plot(props: {
   onHover: (candleTime: string | null) => void
   onPick: (mark: Picked) => void
   onZoom: (factor: number, minute: number) => void
+  onStep: (factor: number) => void
   onMove: (minutes: number) => void
   label: string
 }) {
@@ -164,11 +165,10 @@ function Plot(props: {
 
   const press = (event: KeyboardEvent) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return // these belong to the browser
-    const middle = (from + to) / 2
     if (event.key === 'ArrowLeft') props.onMove((from - to) / 10)
     else if (event.key === 'ArrowRight') props.onMove((to - from) / 10)
-    else if (event.key === '+' || event.key === '=') props.onZoom(STEP, middle)
-    else if (event.key === '-') props.onZoom(1 / STEP, middle)
+    else if (event.key === '+' || event.key === '=') props.onStep(STEP)
+    else if (event.key === '-') props.onStep(1 / STEP)
     else return
     event.preventDefault()
   }

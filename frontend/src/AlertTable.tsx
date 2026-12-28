@@ -21,13 +21,15 @@ interface Props {
   alerts: readonly Alert[] // from top to bottom
   selected: string | null // an alert_id
   arrived?: readonly string[] // the ids of those that are new
-  limit?: number // so many rows are shown on a phone, see NewestFirst.tsx
+  from?: number // a phone shows the rows from here
+  to?: number // to there, see NewestFirst.tsx
   onSelect: (alert: Alert) => void // has to be the same function every time
   t: Texts
 }
 
 /** One row for each alert. */
-export function AlertTable({ alerts, selected, arrived = [], limit = Infinity, onSelect, t }: Props) {
+export function AlertTable(props: Props) {
+  const { alerts, selected, arrived = [], from = 0, to = Infinity, onSelect, t } = props
   return (
     <table className="alerts">
       <colgroup>
@@ -70,7 +72,7 @@ export function AlertTable({ alerts, selected, arrived = [], limit = Infinity, o
             alert={alert}
             open={alert.alert_id === selected}
             isNew={arrived.includes(alert.alert_id)}
-            more={i >= limit}
+            more={i < from || i >= to}
             onSelect={onSelect}
             t={t}
           />

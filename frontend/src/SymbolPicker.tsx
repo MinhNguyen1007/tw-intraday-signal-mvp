@@ -47,10 +47,12 @@ export function SymbolPicker({ symbols, chosen, alerts, arrived, onChoose, t }: 
     observer.observe(strip.current!.parentElement!)
     return () => observer.disconnect()
   }, [])
-  // An alert or news may have chosen a symbol that is out of sight.
+  // An alert or news may have chosen a symbol that is out of sight. A new replay brings the symbols
+  // one after the other, and once they do not fit, the two buttons take some of the row.
+  const allFit = hidden === null
   useEffect(() => {
     if (chosen !== null) bringIntoSight(strip.current!, chosen)
-  }, [chosen, names])
+  }, [chosen, names, allFit])
 
   const more = (side: 'before' | 'after') => {
     if (!hidden) return null

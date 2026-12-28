@@ -9,7 +9,8 @@ interface Props {
   ids: readonly string[] // of all rows, from top to bottom. Every row has its own as data-id.
   list: string // what the rows are chosen by. Another list is read from its beginning.
   reveal: { id: string } | null // a phone has to show this row too. A new object asks again.
-  children: (limit: number) => ReactNode // the rows. Those from `limit` on have data-more.
+  reading?: string | null // the row with an open text
+  children: (from: number, to: number) => ReactNode // the rows. All others have data-more.
   t: Texts
 }
 
@@ -17,6 +18,8 @@ interface State {
   place: 'top' | 'inside' | 'below' // where somebody reads: from the first row, further down, past it
   seen: string | null // the newest row when somebody was at the top
   newest: string | null
+  first: string | null // the first row that a phone shows
+  from: number // and how many newer ones wait above it
   limit: number
   list: string
   reveal: Props['reveal']
@@ -26,13 +29,14 @@ interface State {
  * A list that gets its new rows on top, and does not move what somebody is reading.
  *
  * On a large screen the list scrolls inside of its frame. On a phone the page scrolls instead,
- * and only the first rows are shown, see data-more in style.css.
+ * and only the first rows are shown, see data-more in style.css. While somebody reads them, new
+ * ones wait, or the page would grow with every one.
  */
 export class NewestFirst extends Component<Props, State> {
   box = createRef<HTMLDivElement>()
   rest = 0 // less than a pixel that could not be scrolled, or many new rows would add up to a drift
   override state: State = {
-    ...{ place: 'top', seen: null, newest: null, limit: FEW },
+    ...{ place: 'top', seen: null, newest: null, first: null, from: 0, limit: FEW },
     ...{ list: this.props.list, reveal: null },
   }
 
@@ -41,10 +45,14 @@ export class NewestFirst extends Component<Props, State> {
     const isOther = list !== old.list || newest === null
     const place = isOther ? 'top' : old.place
     let limit = isOther ? FEW : old.limit
-    // The row at the end must not vanish from the screen because one has come on top.
-    if (place === 'inside' && old.newest !== null) limit += Math.max(ids.indexOf(old.newest), 0)
-    if (reveal && reveal !== old.reveal) limit = Math.max(limit, ids.indexOf(reveal.id) + 1)
-    return { place, seen: place === 'top' ? newest : old.seen, newest, limit, list, reveal }
+    let from = place === 'inside' && old.first !== null ? Math.max(ids.indexOf(old.first), 0) : 0
+    if (reveal && reveal !== old.reveal) {
+      const wanted = ids.indexOf(reveal.id)
+      if (wanted < from) from = 0
+      limit = Math.max(limit, wanted + 1 - from)
+    }
+    const seen = place === 'top' ? newest : old.seen
+    return { place, seen, newest, first: ids[from] ?? null, from, limit, list, reveal }
   }
 
   override componentDidMount() {
@@ -56,8 +64,9 @@ export class NewestFirst extends Component<Props, State> {
 
   // Only a class can look at the page before React changes it.
   override getSnapshotBeforeUpdate() {
-    const { place, rows, row } = this.measure()
-    if (place === 'top') return null
+    const { place, rows, row, isAtTop } = this.measure()
+    // An open text holds the list, until somebody asks for the new rows.
+    if (place === 'top' || (isAtTop && this.state.place === 'top')) return null
     const held = row ?? rows.at(-1)! // the first row in sight, or all of them are above the screen
     return { held, top: topOf(held), bottom: this.box.current!.getBoundingClientRect().bottom }
   }
@@ -66,6 +75,7 @@ export class NewestFirst extends Component<Props, State> {
     _state: State,
     held: { held: HTMLElement; top: number; bottom: number } | null,
   ) {
+    if (before.reading !== this.props.reading) this.look()
     const box = this.box.current!
     const own = scrollsItself(box)
     if (before.list !== this.props.list) {
@@ -89,14 +99,24 @@ export class NewestFirst extends Component<Props, State> {
     // Where reading begins: below the names of the columns, which stay in sight.
     const head = box.querySelector('thead')?.getBoundingClientRect().height ?? 0
     const start = own ? topOf(box) + head : 0
-    if (!rows[0] || topOf(rows[0]) >= start - 1) return { place: 'top', rows } as const
+    if (!rows[0] || topOf(rows[0]) >= start - 1) {
+      const row = rows.find((each) => each.dataset.id === this.props.reading)
+      const end = own ? box.getBoundingClientRect().bottom : window.innerHeight
+      const isRead = row && topOf(row) < end && row.getBoundingClientRect().bottom > start
+      // As long as all rows fit, a new one pushes nothing out of sight.
+      const isHeld = isRead && (!own || rows.at(-1)!.getBoundingClientRect().bottom > end)
+      return { place: isHeld ? 'inside' : 'top', rows, row, isAtTop: true, own } as const
+    }
     const row = rows.find((each) => each.getBoundingClientRect().bottom > start)
-    return { place: row ? 'inside' : 'below', rows, row } as const
+    return { place: row ? 'inside' : 'below', rows, row, isAtTop: false, own } as const
   }
 
   look = () => {
-    const { place } = this.measure()
-    if (place !== this.state.place) this.setState({ place })
+    const { place, isAtTop, own } = this.measure()
+    const { newest, seen } = this.state
+    // On a phone new rows may still wait above the first one.
+    if (isAtTop && own && seen !== newest) this.setState({ place, seen: newest })
+    else if (place !== this.state.place) this.setState({ place })
   }
 
   toTop = () => {
@@ -105,12 +125,13 @@ export class NewestFirst extends Component<Props, State> {
     else window.scrollBy(0, topOf(box) - 60) // with the title of the list
     // The button is about to vanish. The keyboard goes on from the newest row.
     box.querySelector<HTMLElement>('[data-id] button')?.focus({ preventScroll: true })
-    this.look()
+    this.setState({ place: 'top' })
   }
 
   override render() {
     const { ids, children, t } = this.props
-    const { place, seen, limit } = this.state
+    const { place, seen, from, limit } = this.state
+    const older = ids.length - from - limit
     const unseen = place === 'top' || seen === null ? 0 : Math.max(ids.indexOf(seen), 0)
     return (
       <div className="newest" ref={this.box} onScroll={this.look}>
@@ -121,10 +142,10 @@ export class NewestFirst extends Component<Props, State> {
             </button>
           )}
         </div>
-        {children(limit)}
-        {ids.length > limit && (
+        {children(from, from + limit)}
+        {older > 0 && (
           <button type="button" className="show-more" onClick={() => this.setState({ limit: limit + MORE })}>
-            {t.showMore} · {formatCount(ids.length - limit)}
+            {t.showMore} · {formatCount(older)}
           </button>
         )}
       </div>

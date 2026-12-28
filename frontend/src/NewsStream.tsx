@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef } from 'react'
 import { formatClock } from './format.ts'
 import type { News } from './messages.ts'
 import { NewestFirst } from './NewestFirst.tsx'
@@ -6,8 +6,10 @@ import { SymbolFilter } from './SymbolFilter.tsx'
 import type { Texts } from './texts.ts'
 
 interface Props {
-  news: readonly News[] // oldest first
+  news: readonly News[] // from top to bottom
   symbol: string | null // the one on the chart
+  onlySymbol: boolean // whether the news is only about that one
+  onFilter: (onlySymbol: boolean) => void
   open: { id: string } | null // the news whose text is shown. A new object for every click.
   cited: readonly string[] // what the open report cites
   onOpen: (news: News | null) => void // has to be the same function every time
@@ -15,14 +17,12 @@ interface Props {
 }
 
 /** All news published so far, the newest on top. It is shown as plain text, never as HTML. */
-export function NewsStream({ news, symbol, open, cited, onOpen, t }: Props) {
-  const [onlySymbol, setOnlySymbol] = useState(false)
+export function NewsStream({ news, symbol, onlySymbol, onFilter, open, cited, onOpen, t }: Props) {
   const list = useRef<HTMLOListElement>(null)
   useEffect(() => {
     // The text may have opened below the edge, or the click was on the chart.
     if (open) list.current!.querySelector('li.open')?.scrollIntoView({ block: 'nearest' })
   }, [open])
-  const shown = news.filter((item) => !onlySymbol || item.symbol === symbol).toReversed()
   return (
     <>
       <SymbolFilter
@@ -30,18 +30,24 @@ export function NewsStream({ news, symbol, open, cited, onOpen, t }: Props) {
         label={t.newsAbout}
         symbol={symbol}
         only={onlySymbol}
-        onChange={setOnlySymbol}
+        onChange={onFilter}
         t={t}
       />
-      {shown.length === 0 && <p className="empty">{t.noNews}</p>}
-      <NewestFirst ids={shown.map((item) => item.id)} list={onlySymbol ? `${symbol}` : ''} reveal={open} t={t}>
-        {(limit) => (
+      {news.length === 0 && <p className="empty">{t.noNews}</p>}
+      <NewestFirst
+        ids={news.map((item) => item.id)}
+        list={onlySymbol ? `${symbol}` : ''}
+        reveal={open}
+        reading={open?.id}
+        t={t}
+      >
+        {(from, to) => (
           <ol ref={list}>
-            {shown.map((item, i) => (
+            {news.map((item, i) => (
               <Item
                 key={item.id}
                 item={item}
-                more={i >= limit}
+                more={i < from || i >= to}
                 open={item.id === open?.id}
                 cited={cited.includes(item.id)}
                 onOpen={onOpen}
