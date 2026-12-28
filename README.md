@@ -30,12 +30,17 @@ cd tw-intraday-signal-mvp
 docker compose up --build
 ```
 
-1. When the log says `Application startup complete`, open http://127.0.0.1:8000/.
+1. When the log says `Open the dashboard: http://127.0.0.1:8000/`, hold Ctrl (Mac: Cmd) and click
+   that link.
 2. Choose **600x** and press **Start replay**. It takes about half a minute, or 4.5 minutes at 60x.
 3. Click an alert to see it on the chart with its net return, and to read its report. The newest
    alert is on top. **Deselect**, above the chart, goes back to the newest candle.
 4. Point at a candle for its prices, at a trade for its net return, and at an underlined word for
    its meaning.
+
+Instead of the last command you can also double-click `start.cmd` on Windows, or run `./start.sh` on
+Linux or Mac: it starts the server in the background, opens the dashboard by itself and says how to
+stop the server.
 
 The result is the same every time:
 
@@ -55,7 +60,7 @@ docker compose down -v
 
 This does not delete `logs/bot_alerts.jsonl`, which grows with every replay.
 
-If port 8000 is taken, choose another one and open that port instead:
+If port 8000 is taken, choose another one. The link in the log then names that port:
 
 ```powershell
 # Windows (PowerShell), stays set until you close the window
@@ -359,7 +364,7 @@ npm --prefix frontend test
 npm --prefix frontend test
 ```
 
-There are 1,273 Python tests, which take one to two minutes, and 409 tests of the dashboard. The
+There are 1,277 Python tests, which take one to two minutes, and 409 tests of the dashboard. The
 five groups that the task asks for, and the same promise for the chart:
 
 | Group                                                            | File                                                                |
