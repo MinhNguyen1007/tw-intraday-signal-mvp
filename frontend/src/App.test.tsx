@@ -542,12 +542,13 @@ test('sources1: every sentence stands with its sources, and cited news can be re
 
   const claims = [...document.querySelectorAll('.claims li')].map((claim) => ({
     text: claim.querySelector('p')!.textContent,
-    sources: [...claim.querySelectorAll('.sources code')].map((source) => source.textContent),
+    sources: [...claim.querySelectorAll('.sources button')].map((source) => source.textContent),
   }))
   expect(claims).toEqual([
-    { text: 'The simulated trade bought at 1,060 TWD at 09:15:12 TST.', sources: [FIRST.alert_id] },
+    { text: 'The simulated trade bought at 1,060 TWD at 09:15:12 TST.', sources: ['Alert'] },
     { text: 'A desk noted steady early bids.', sources: ['N02'] },
   ])
+  expect(find('.source-list').textContent).toContain(FIRST.alert_id) // the full name of "Alert"
   const news = find('.news').textContent
   expect(news).toContain('N02')
   expect(news).toContain('[Mock] Institutional desk notes steady early bids in foundry bellwether')

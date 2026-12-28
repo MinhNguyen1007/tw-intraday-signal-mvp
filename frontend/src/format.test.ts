@@ -5,6 +5,7 @@ import {
   formatDate,
   formatPercent,
   formatPrice,
+  groupThousands,
   parseSpeed,
 } from './format.ts'
 
@@ -132,4 +133,34 @@ test.each([
   [0.00001, '+0.00001%'], // more decimals than usual are not hidden
 ])('percent1: %d is written %s', (percent, text) => {
   expect(formatPercent(percent)).toBe(text)
+})
+
+// --- Large numbers inside of a sentence -------------------------------------
+
+test.each([
+  ['A signal worth 1582500 TWD.', 'A signal worth 1,582,500 TWD.'],
+  ['It was worth 1582500.', 'It was worth 1,582,500.'], // the end of a sentence is no decimal point
+  ['(12000 shares, 1674000 TWD)', '(12,000 shares, 1,674,000 TWD)'],
+  ['a 10000-share print', 'a 10,000-share print'],
+])('commas1: whole numbers from five digits on: %s', (text, expected) => {
+  expect(groupThousands(text, [])).toBe(expected)
+})
+
+test.each([
+  ['four digits', 'bought at 1060 TWD, 9999 shares'],
+  ['commas that are there already', '1,582,500 TWD'],
+  ['decimals', 'worth 12345.67 TWD, a rate of 0.001425'],
+  ['an alert id', '2330-20261223T091510-LARGE-BUY-133'],
+  ['an alert id with a long line number', '2330-20261223T091510-LARGE-BUY-12345'],
+  ['an alert id of a symbol with five digits', '91032-20261223T091510-SPLIT-SELL-1081'],
+  ['a news id', 'N10000'],
+  ['a time', '2026-12-23T09:15:10+08:00, 09:15:10 TST'],
+  ['a stock code that begins with zero', '00878 and 006208'],
+])('commas2: %s stays as it is', (_, text) => {
+  expect(groupThousands(text, [])).toBe(text)
+})
+
+test('commas3: a stock code or a day can look like a number, so they are named', () => {
+  const text = '910322 traded 910323 shares on 20261223'
+  expect(groupThousands(text, ['910322', '20261223'])).toBe('910322 traded 910,323 shares on 20261223')
 })

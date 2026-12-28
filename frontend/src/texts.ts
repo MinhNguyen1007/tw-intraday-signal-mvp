@@ -126,6 +126,7 @@ const en = {
     NO_ENTRY: 'Not bought',
   },
   longOnly: 'Long-only simulation',
+  noTrade: 'No trade: long-only simulation',
   gross: 'Price change only, before costs',
   net: 'After commission, tax and slippage',
 
@@ -180,7 +181,7 @@ const en = {
     LOG_NOT_WRITTEN: 'logs/bot_alerts.jsonl could not be written. See the server log.',
   },
   source: 'Source',
-  citedNews: 'Cited news',
+  sources: 'Sources',
   noTitle: 'Title not available',
 }
 
@@ -305,6 +306,7 @@ const vi: Texts = {
     NO_ENTRY: 'Không mua được',
   },
   longOnly: 'Chỉ mô phỏng lệnh mua',
+  noTrade: 'Không giao dịch: chỉ mô phỏng lệnh mua',
   gross: 'Chỉ tính chênh lệch giá, chưa trừ chi phí',
   net: 'Đã trừ phí giao dịch, thuế và trượt giá',
 
@@ -359,7 +361,7 @@ const vi: Texts = {
     LOG_NOT_WRITTEN: 'Không ghi được logs/bot_alerts.jsonl. Xem log của server.',
   },
   source: 'Nguồn',
-  citedNews: 'Tin được trích dẫn',
+  sources: 'Các nguồn',
   noTitle: 'Không có tiêu đề',
 }
 

@@ -1,14 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { SIDES } from './AlertTable.tsx'
-import { formatClock, formatDate } from './format.ts'
+import { formatClock, formatDate, formatPercent, formatPrice, groupThousands } from './format.ts'
 import { loadReport } from './loadReport.ts'
 import type { Alert, CitedNews, Report } from './messages.ts'
 import { languageOf } from './NewsStream.tsx'
 import { Note } from './Note.tsx'
 import { type Language, TEXTS, type Texts, explainFailure, explainReason } from './texts.ts'
+import { Tile } from './Tile.tsx'
 
 /** What every report says, see LABEL in app/report.py. It is shown even before one is open. */
 const LABEL = 'Internal simulated research note, not trading advice.'
+
+/** The short name of an alert as a source. It is the same in both languages. */
+const ALERT = 'Alert'
 
 interface Props {
   alert: Alert | null // the one that is open
@@ -59,6 +63,7 @@ export function ReportPanel({ alert, report, onTryAgain, hidden, language }: Pro
       </header>
       {alert ? (
         <>
+          <Trade alert={alert} t={t} />
           <Delivery alert={alert} t={t} />
           <div aria-live="polite">
             {alert.report_status !== 'DONE' ? (
@@ -73,7 +78,7 @@ export function ReportPanel({ alert, report, onTryAgain, hidden, language }: Pro
                 </button>
               </p>
             ) : (
-              <Content report={report} alertId={alert.alert_id} language={language} />
+              <Content report={report} alert={alert} language={language} />
             )}
           </div>
         </>
@@ -110,6 +115,30 @@ export function useReport(alert: Alert | null, live: boolean) {
   return { report: answer?.report ?? 'LOADING', tryAgain } as const
 }
 
+/** The simulated trade as Module 1 has sent it. What has not happened is a state, never a number. */
+function Trade({ alert, t }: { alert: Alert; t: Texts }) {
+  const { status, ...trade } = alert.simulation
+  if (trade.entry_price === null) {
+    return <p className="no-trade">{status === 'NOT_SIMULATED' ? t.noTrade : t.trade[status]}</p>
+  }
+  const price = (label: string, price: number | null, time: string | null) => (
+    <Tile label={label} value={price === null ? t.trade.OPEN : formatPrice(price)}>
+      {time && `${formatClock(time, 'TST')} TST`}
+    </Tile>
+  )
+  const result = (label: string, note: string, percent: number | null) => (
+    <Tile label={<Note text={note}>{label}</Note>} value={percent === null ? null : formatPercent(percent)} sign={percent} />
+  )
+  return (
+    <dl className="tiles">
+      {price(t.columns.entry, trade.entry_price, trade.entry_time_tst)}
+      {price(t.columns.exit, trade.exit_price, trade.exit_time_tst)}
+      {result('Gross', t.gross, trade.gross_return_pct)}
+      {result('Net', t.net, trade.net_return_pct)}
+    </dl>
+  )
+}
+
 /** How far the Telegram message is. Only a failure needs more words. */
 function Delivery({ alert, t }: { alert: Alert; t: Texts }) {
   const { delivery_status: status } = alert
@@ -129,38 +158,56 @@ function Delivery({ alert, t }: { alert: Alert; t: Texts }) {
   )
 }
 
-function Content(props: { report: Report; alertId: string; language: Language }) {
-  const { report, alertId, language } = props
+function Content({ report, alert, language }: { report: Report; alert: Alert; language: Language }) {
   const t = TEXTS[language]
-  const sources = new Set(report.claims.flatMap((claim) => claim.citations))
-  sources.delete(alertId)
+  const list = useRef<HTMLElement>(null)
+  const { alert_id: alertId, symbol } = alert
+  const news = new Set(report.claims.flatMap((claim) => claim.citations))
+  news.delete(alertId)
+  // A day without its dashes looks like a number, and so does a stock code.
+  const noNumbers = [symbol, alert.timestamp_tst.slice(0, 10).replaceAll('-', '')]
+
+  const goTo = (id: string) => {
+    const sources = [...list.current!.querySelectorAll<HTMLElement>('[data-source]')]
+    const source = sources.find((each) => each.dataset.source === id)!
+    source.focus({ preventScroll: true }) // which also marks it, see style.css
+    source.scrollIntoView({ block: 'nearest' })
+  }
 
   return (
     <>
       <ol className="claims" lang="en">
         {report.claims.map((claim, i) => (
           <li key={i}>
-            <p>{claim.text}</p>
+            <p>{groupThousands(claim.text, noNumbers)}</p>
             <p className="sources" lang={language}>
-              {t.source}:{' '}
-              {claim.citations.map((source) => (
-                <code key={source}>{source}</code>
+              {claim.citations.map((id) => (
+                <button key={id} type="button" title={t.source} onClick={() => goTo(id)}>
+                  {id === alertId ? ALERT : id}
+                </button>
               ))}
             </p>
           </li>
         ))}
       </ol>
 
-      {sources.size > 0 && (
-        <div className="news">
-          <h3>{t.citedNews}</h3>
-          <dl>
-            {[...sources].map((id) => (
-              <News key={id} id={id} news={report.news.find((item) => item.id === id)} language={language} />
+      <section className="source-list" ref={list}>
+        <h3>{t.sources}</h3>
+        <dl>
+          <Source id={alertId} name={ALERT}>
+            <code>{alertId}</code>
+          </Source>
+        </dl>
+        {news.size > 0 && (
+          <dl className="news">
+            {[...news].map((id) => (
+              <Source key={id} id={id} name={id}>
+                <News news={report.news.find((item) => item.id === id)} language={language} />
+              </Source>
             ))}
           </dl>
-        </div>
-      )}
+        )}
+      </section>
     </>
   )
 }
@@ -188,22 +235,24 @@ function Verdict({ report, t }: { report: Report; t: Texts }) {
   )
 }
 
-function News({ id, news, language }: { id: string; news?: CitedNews; language: Language }) {
+/** What a sentence is based on. It takes the focus when somebody clicks on its label there. */
+function Source({ id, name, children }: { id: string; name: string; children: ReactNode }) {
+  return (
+    <div data-source={id} tabIndex={-1}>
+      <dt>{name}</dt>
+      <dd>{children}</dd>
+    </div>
+  )
+}
+
+function News({ news, language }: { news?: CitedNews; language: Language }) {
+  if (!news) return <span className="hint">{TEXTS[language].noTitle}</span>
   return (
     <>
-      <dt>
-        <code>{id}</code>
-      </dt>
-      {news ? (
-        <dd>
-          <p lang={languageOf(news.headline)}>{news.headline}</p>
-          <p className="hint">
-            <Times time={news.timestamp_tst} />, {formatDate(news.timestamp_tst, language)}
-          </p>
-        </dd>
-      ) : (
-        <dd className="hint">{TEXTS[language].noTitle}</dd>
-      )}
+      <p lang={languageOf(news.headline)}>{news.headline}</p>
+      <p className="hint">
+        <Times time={news.timestamp_tst} />, {formatDate(news.timestamp_tst, language)}
+      </p>
     </>
   )
 }

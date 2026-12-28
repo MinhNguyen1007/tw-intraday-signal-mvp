@@ -78,6 +78,16 @@ export function formatPrice(price: number): string {
   return PRICE.format(price)
 }
 
+/**
+ * A sentence with commas in its whole numbers from five digits on: 1582500 becomes 1,582,500.
+ * Ids, times and decimals stay. keep: what only looks like a number, such as a stock code.
+ */
+export function groupThousands(text: string, keep: readonly string[]): string {
+  return text.replace(/(?<![\w.,:/+-])[1-9]\d{4,}(?!\w|[.,:/-]\d)/g, (number) =>
+    keep.includes(number) ? number : number.replace(/\B(?=(\d{3})+$)/g, ','),
+  )
+}
+
 /** A return that already is in percent, always with its sign. */
 export function formatPercent(percent: number): string {
   return `${PERCENT.format(percent)}%`

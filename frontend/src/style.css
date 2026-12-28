@@ -951,6 +951,57 @@ fieldset:disabled input {
   margin: 0;
 }
 
+/* --- A few figures --- */
+
+.tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.tiles > div,
+.no-trade {
+  background: var(--page);
+  border-radius: 6px;
+  padding: 5px 10px 6px;
+}
+
+.tiles dt {
+  color: var(--soft);
+  font-size: 0.8rem;
+  margin-bottom: 2px; /* for the dots below a label with a note */
+}
+
+.tiles dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tiles dd strong {
+  font-size: 1.2rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.tiles dd span {
+  color: var(--soft);
+  font-size: 0.8rem;
+}
+
+/* Every return has its sign as well, so the color is not needed to read it. */
+.tiles [data-sign='-1'] {
+  color: var(--bad);
+}
+.tiles [data-sign='1'] {
+  color: var(--good);
+}
+
+/* --- The report --- */
+
 .report {
   padding: 0 16px 12px;
 }
@@ -961,6 +1012,9 @@ fieldset:disabled input {
   position: sticky;
   top: 0;
   z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
   margin-inline: -16px;
@@ -1294,16 +1348,27 @@ fieldset:disabled input {
   }
 }
 
-/* --- The report --- */
-
 .report h3 {
   font-size: 0.93rem;
   font-weight: 600;
 }
 
 .subject {
-  margin-top: 4px;
+  flex: 1 1 auto;
   font-variant-numeric: tabular-nums;
+}
+
+.report .tiles {
+  margin-top: 10px;
+}
+
+.report .tiles dd strong {
+  font-size: 1.07rem;
+}
+
+.no-trade {
+  font-weight: 600;
+  margin-top: 10px;
 }
 
 .delivery {
@@ -1328,10 +1393,11 @@ fieldset:disabled input {
   gap: 8px;
   color: var(--soft);
   font-size: 0.87rem;
-  margin-top: 5px;
 }
 
 .report .label {
+  flex-basis: 100%;
+  order: 1; /* below what the report is about */
   color: var(--soft);
   font-size: 0.87rem;
 }
@@ -1350,18 +1416,27 @@ fieldset:disabled input {
   border-top: 0;
 }
 
-.claims,
-.news {
-  overflow-wrap: anywhere;
+/* The sources follow their sentence, on the same line if there is room. */
+.claims p {
+  display: inline;
 }
 
-.sources {
-  color: var(--soft);
+.sources button {
+  background: var(--accent-tint);
+  border: 0;
+  border-radius: 9px;
+  color: var(--accent-dark);
+  cursor: pointer;
+  font: inherit;
   font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.35;
+  margin-left: 6px;
+  padding: 0 8px;
 }
 
-.sources code {
-  font-size: 0.75rem;
+.sources button:hover {
+  text-decoration: underline;
 }
 
 code {
@@ -1370,24 +1445,34 @@ code {
   color: #33424f;
 }
 
-.sources code:not(:last-child)::after {
-  content: ', ';
-}
-
-.news {
+.source-list {
   border-top: 1px solid var(--line);
-  padding-top: 12px;
+  margin-top: 4px;
+  padding-top: 8px;
 }
 
-.news dl {
+.source-list dl > div {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 8px 12px;
-  margin-top: 6px;
+  grid-template-columns: minmax(2.6em, max-content) minmax(0, 1fr);
+  column-gap: 12px;
+  margin-inline: -16px;
+  padding: 3px 16px;
 }
 
-.news dd {
+.source-list dt {
+  font-size: 0.87rem;
+  font-weight: 600;
+}
+
+.source-list dd {
   font-variant-numeric: tabular-nums;
+}
+
+/* The one that somebody has asked for with a click on its label. */
+.source-list dl > div:focus {
+  background: var(--accent-tint);
+  box-shadow: inset 3px 0 var(--accent);
+  outline: none;
 }
 
 /* --- A window as wide as that of a laptop: everything fits into it --- */
@@ -1497,6 +1582,9 @@ code {
     --strip: 60px;
     --card: 240px;
   }
+  .report .tiles {
+    grid-template-columns: repeat(4, 1fr);
+  }
   /* "Waiting for exit" fits on one line, with 1% from the first and the last column. */
   .alerts col:first-child {
     width: 8.2%;
@@ -1506,22 +1594,6 @@ code {
   }
   .alerts col:last-child {
     width: 8%;
-  }
-}
-
-/* A wide report: all sources end at the right edge. A source shares the last line of its
-   sentence, and takes a line of its own only if it does not fit there. */
-@media (min-width: 1440px) {
-  .claims li {
-    display: flow-root;
-  }
-  .claims li p:first-child {
-    display: inline;
-  }
-  .claims .sources {
-    float: right;
-    line-height: 1.45rem; /* as high as a line of the sentence */
-    margin-left: 12px;
   }
 }
 
@@ -1579,6 +1651,10 @@ code {
     min-width: 40px;
     height: 36px;
     font-size: 0.93rem;
+  }
+  .sources button {
+    border-radius: 13px;
+    padding: 3px 12px;
   }
   .jump button {
     height: 32px;
