@@ -204,7 +204,10 @@ def dashboard(build: Path) -> APIRouter:
 
 def create_app(build: Path) -> FastAPI:
     """`build` is the folder with the built dashboard."""
-    app = FastAPI(title="Taiwan intraday signal replay", description="Internal research, mock data.")
+    app = FastAPI(
+        title="Taiwan Intraday Signal Replay",
+        description="Internal research prototype. Simulated data, not trading advice.",
+    )
     app.add_exception_handler(RequestValidationError, invalid_request)
     app.include_router(router)
     # FastAPI looks here only if nothing above matches, so no file can hide an endpoint.
