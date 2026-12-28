@@ -12,6 +12,7 @@ import {
   type ISeriesApi,
   type ISeriesPrimitive,
   LineStyle,
+  type MouseEventParams,
   type Logical,
   type PrimitivePaneViewZOrder,
   type Time,
@@ -19,7 +20,7 @@ import {
   createChart,
 } from 'lightweight-charts'
 import { formatCount, formatPeriod, formatPrice } from './format.ts'
-import { type AlertMark, type NewsMark, type Scene, axisLabels, slotsOf } from './scene.ts'
+import { type AlertMark, type Scene, apart, axisLabels, candleAt, positionOf, slotsOf } from './scene.ts'
 
 export interface Picked {
   kind: 'alert' | 'news'
@@ -40,6 +41,8 @@ const FONT = "'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', sa
 const NEWS_LANE = 17 // pixels between the volume and the time axis
 const REACH = 12 // so many pixels beside a mark still count as a click on it
 const LABEL_WIDTH = 46 // of a time below the chart, with some air
+const MARK_LANE = 23 // pixels above and below the candles, for the ring of an open alert
+const EDGE = 8 // pixels after the last candle, or a sale at the end would be half hidden
 
 export function createPriceChart(container: HTMLElement, handlers: ChartHandlers): PriceChart {
   const color = colorsOf(container)
@@ -62,7 +65,10 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
       vertLine: { color: color.soft, style: LineStyle.Dotted, labelBackgroundColor: color.soft },
       horzLine: { color: color.soft, style: LineStyle.Dotted, labelBackgroundColor: color.soft },
     },
-    rightPriceScale: { borderColor: color.line, scaleMargins: { top: 0.1, bottom: 0.13 } },
+    rightPriceScale: {
+      borderColor: color.line,
+      entireTextOnly: true, // no half figures where the two panes meet
+    },
     timeScale: {
       borderColor: color.line,
       timeVisible: true,
@@ -105,6 +111,7 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
   volumePane!.setStretchFactor(1)
 
   let scene: Scene | null = null
+  let pointer: { position: number; text: string } | null = null // the period that the mouse is on
   // The library answers for whole candles only, so what lies between them is measured from two.
   const xOf = (position: number) => {
     const [first, second] = [0, 1].map((i) => chart.timeScale().logicalToCoordinate(i as Logical) ?? 0)
@@ -145,15 +152,18 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
       return { left, right: left + size, top: middle - 9, bottom: middle + 9 }
     }
     const open = [...(scene?.news ?? []), ...(scene?.alerts ?? [])].filter((mark) => mark.open)
-    const boxes = open.map((mark) => place(mark.position, mark.clock, 6))
+    const boxes = apart(open.map((mark) => place(mark.position, mark.clock, 6)), width)
+    // The library writes the period under the mouse. Half a time next to it would be a wrong one.
+    const taken = pointer ? [place(pointer.position, pointer.text, 10)] : []
     for (const { position, text } of labels(width)) {
       const spot = place(position, text, 0)
-      if (boxes.some((each) => overlap(each, spot))) continue // half a time would be a wrong one
+      if ([...boxes, ...taken].some((each) => overlap(each, spot))) continue
       canvas.fillStyle = color.soft
       canvas.fillText(text, spot.left, middle)
     }
     open.forEach((mark, i) => {
       const { left, right, top } = boxes[i]!
+      if (taken.some((each) => overlap(each, boxes[i]!))) return
       canvas.fillStyle = 'side' in mark ? color.accent : color.ink
       box(canvas, left, top, right - left, 18, 3)
       canvas.fill()
@@ -168,22 +178,24 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
     y: yOf(price) + (side === 'BUY' ? 11 : -11),
   })
   /** Everything that belongs to these alerts: triangles, entries and exits. */
-  const spotsOf = (marks: AlertMark[]) =>
+  const alertSpots = (marks: AlertMark[]): Spot[] =>
     marks.flatMap((mark) => [
-      { id: mark.id, ...spotOf(mark) },
-      ...[mark.entry, mark.exit].flatMap((place) =>
-        place ? [{ id: mark.id, x: xOf(place.position), y: yOf(place.price) }] : [],
+      { kind: 'alert', id: mark.id, position: mark.position, ...spotOf(mark) },
+      ...[mark.entry, mark.exit].flatMap((place): Spot[] =>
+        place
+          ? [{ kind: 'alert', id: mark.id, position: place.position, x: xOf(place.position), y: yOf(place.price) }]
+          : [],
       ),
     ])
-  const newsSpot = (mark: NewsMark, height: number) => ({
-    x: Math.max(xOf(mark.position), 6),
-    y: height - NEWS_LANE / 2,
-  })
+  const newsSpots = (height: number): (Spot & { open: boolean })[] =>
+    (scene?.news ?? []).map(({ id, position, open }) => {
+      return { kind: 'news', id, position, open, x: Math.max(xOf(position), 6), y: height - NEWS_LANE / 2 }
+    })
 
   const drawAlerts: Draw = (canvas, { width, height }) => {
     // The open one last, so that nothing covers it.
     const marks = (scene?.alerts ?? []).toSorted((a, b) => Number(a.open) - Number(b.open))
-    const taken = spotsOf(marks).map(({ x, y }) => ({ left: x - 9, right: x + 9, top: y - 9, bottom: y + 9 }))
+    const taken = alertSpots(marks).map(({ x, y }) => ({ left: x - 9, right: x + 9, top: y - 9, bottom: y + 9 }))
     for (const mark of marks) {
       const strong = mark.open ? color.accent : color.ink
       if (mark.entry && mark.exit) {
@@ -227,8 +239,8 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
         )
         const inside = places.filter((p) => p.left >= 0 && p.right <= width && p.top >= 0 && p.bottom <= height)
         const spot = inside.find((p) => !taken.some((each) => overlap(each, p))) ?? inside[0] ?? places[0]!
-        taken.push(spot)
-        const { left, top } = spot
+        const { left, right, top, bottom } = spot
+        taken.push({ left: left - 3, right: right + 3, top: top - 3, bottom: bottom + 3 })
         box(canvas, left, top, size, 18, 4)
         canvas.fillStyle = '#ffffff'
         canvas.fill()
@@ -242,9 +254,8 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
   }
 
   const drawNews: Draw = (canvas, { height }) => {
-    for (const mark of (scene?.news ?? []).toSorted((a, b) => Number(a.open) - Number(b.open))) {
-      const { x, y } = newsSpot(mark, height)
-      const size = mark.open ? 7 : 5
+    for (const { x, y, open } of newsSpots(height).toSorted((a, b) => Number(a.open) - Number(b.open))) {
+      const size = open ? 7 : 5
       canvas.beginPath()
       canvas.moveTo(x, y - size)
       canvas.lineTo(x + size, y)
@@ -260,10 +271,11 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
 
   // --- What the mouse or a finger is on ---
 
-  const pickAlert = (x: number, y: number) => nearest('alert', spotsOf(scene?.alerts ?? []), x, y)
-  const pickNews = (x: number, y: number): Picked | null => {
-    const height = volumePane!.getHeight()
-    return nearest('news', (scene?.news ?? []).map((mark) => ({ id: mark.id, ...newsSpot(mark, height) })), x, y)
+  const pickAlert = (x: number, y: number) => nearest(alertSpots(scene?.alerts ?? []), x, y)
+  const pickNews = (x: number, y: number) => nearest(newsSpots(volumePane!.getHeight()), x, y)
+  const markUnder = ({ point, paneIndex }: MouseEventParams) => {
+    if (!point) return null
+    return paneIndex === 0 ? pickAlert(point.x, point.y) : pickNews(point.x, point.y)
   }
 
   const onPrice = new Layer({ back: [drawGrid, drawHighlights], front: [drawAlerts], axis: drawAxis, pick: pickAlert })
@@ -271,18 +283,47 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
   price.attachPrimitive(onPrice)
   buy.attachPrimitive(onVolume)
 
-  chart.subscribeClick(({ point, paneIndex }) => {
-    if (!point) return
-    const picked = paneIndex === 0 ? pickAlert(point.x, point.y) : pickNews(point.x, point.y)
-    if (picked) handlers.onPick(picked)
+  const candleFrom = (time: Time | undefined) => scene?.candles.find((each) => secondsOf(each.time_tst) === time)
+  chart.subscribeClick((event) => {
+    const mark = markUnder(event)
+    if (mark) return handlers.onPick({ kind: mark.kind, id: mark.id })
+    // A finger does not hover, so a tap chooses the candle. The last one is what is shown anyway,
+    // and choosing none means that the next one takes its place when it begins.
+    const candle = candleFrom(event.time)
+    handlers.onHover(candle && candle !== scene?.candles.at(-1) ? candle.time_tst : null)
   })
-  chart.subscribeCrosshairMove(({ time }) => {
-    const candle = scene?.candles.find((each) => secondsOf(each.time_tst) === time)
+  let onMark = false
+  chart.subscribeCrosshairMove((event) => {
+    if (!scene) return
+    // A mark often stands at the edge of two candles. Its own is the one with its tick, and not
+    // the one that is a pixel closer to the mouse.
+    const mark = markUnder(event)
+    const candle = mark ? candleAt(mark.position, scene.candles, scene.session) : candleFrom(event.time)
     handlers.onHover(candle?.time_tst ?? null)
+    if (onMark !== !!mark) {
+      onMark = !!mark
+      chart.applyOptions({ crosshair: { vertLine: { visible: !onMark, labelVisible: !onMark } } })
+    }
+    const time = mark || event.time === undefined ? null : new Date((event.time as number) * 1000).toISOString()
+    const next = time
+      ? {
+          position: positionOf(time, scene.session) + 0.5, // the middle of the candle
+          text: formatPeriod(time, scene.session.candle_minutes),
+        }
+      : null
+    if (next?.text !== pointer?.text) {
+      pointer = next
+      onPrice.redraw()
+    }
   })
   const fit = () => {
     if (!scene) return
-    chart.timeScale().setVisibleLogicalRange({ from: 0, to: slotsOf(scene.session).length - 1 })
+    const count = slotsOf(scene.session).length
+    const candleWidth = (chart.timeScale().width() - EDGE) / count
+    if (candleWidth <= 0) return // not on the screen yet
+    chart.timeScale().setVisibleLogicalRange({ from: 0, to: count - 1 + EDGE / candleWidth })
+    const lane = MARK_LANE / pricePane!.getHeight()
+    if (lane < 0.4) price.priceScale().applyOptions({ scaleMargins: { top: lane, bottom: lane } })
     const height = volumePane!.getHeight()
     if (height > NEWS_LANE) {
       buy.priceScale().applyOptions({
@@ -331,7 +372,7 @@ type Draw = (canvas: CanvasRenderingContext2D, size: { width: number; height: nu
 class Layer implements ISeriesPrimitive<Time> {
   #views: IPrimitivePaneView[]
   #axisViews: IPrimitivePaneView[]
-  #pick: (x: number, y: number) => Picked | null
+  #pick: (x: number, y: number) => Spot | null
   #requestUpdate = () => {}
 
   constructor(parts: { back: Draw[]; front: Draw[]; axis?: Draw; pick: Layer['hit'] }) {
@@ -367,12 +408,16 @@ function viewOf(draws: Draw[], zOrder: PrimitivePaneViewZOrder): IPrimitivePaneV
   }
 }
 
-function nearest(kind: Picked['kind'], spots: { id: string; x: number; y: number }[], x: number, y: number) {
-  const [best] = spots
-    .map((spot) => ({ id: spot.id, distance: Math.hypot(spot.x - x, spot.y - y) }))
-    .filter(({ distance }) => distance <= REACH)
-    .sort((a, b) => a.distance - b.distance)
-  return best ? { kind, id: best.id } : null
+/** Where a mark is drawn, in pixels, and the moment that it stands for. */
+interface Spot extends Picked {
+  x: number
+  y: number
+  position: number
+}
+
+function nearest(spots: Spot[], x: number, y: number): Spot | null {
+  const far = (spot: Spot) => Math.hypot(spot.x - x, spot.y - y)
+  return spots.filter((spot) => far(spot) <= REACH).sort((a, b) => far(a) - far(b))[0] ?? null
 }
 
 /** The colors are in style.css, together with the legend that explains them. */

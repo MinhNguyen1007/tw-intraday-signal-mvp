@@ -20,7 +20,8 @@ export function Note({ text, children, tabStop = true, className = '' }: Props) 
 
   useLayoutEffect(() => {
     if (!open) return
-    const { clientWidth: width, clientHeight: height } = document.documentElement
+    const { clientHeight: height } = document.documentElement
+    const width = document.body.clientWidth // without the place that is kept for a scrollbar
     const size = { width: note.current!.offsetWidth, height: note.current!.offsetHeight }
     const { shift, above } = place(label.current!.getBoundingClientRect(), size, { width, height })
     note.current!.style.left = `${shift}px`

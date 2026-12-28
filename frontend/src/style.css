@@ -265,7 +265,7 @@ main {
 
 .status {
   flex: 0 1 auto;
-  min-width: 0;
+  min-width: 6.4em; /* or the speeds would move aside when a replay starts */
   overflow-wrap: anywhere;
   color: var(--soft);
 }
@@ -572,7 +572,6 @@ fieldset:disabled input {
 .symbols .change {
   justify-self: start;
   font-weight: 600;
-  text-decoration: none;
 }
 
 .symbols .volumes {
@@ -597,6 +596,11 @@ fieldset:disabled input {
 /* The notes lie above the invisible radio button, or the mouse would never reach them. */
 .symbols .note {
   z-index: 1;
+}
+
+/* The lines are close together: the accent of "Bán" would touch the dots above it. */
+.symbols .volumes .note {
+  text-underline-offset: 2px;
 }
 
 .balance {

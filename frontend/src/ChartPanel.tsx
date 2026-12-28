@@ -53,7 +53,10 @@ function Plot(props: {
       onPick: (mark) => pick.current(mark),
     })
     chart.current = created
-    return () => created.remove()
+    return () => {
+      created.remove()
+      onHover(null) // or the next replay would begin with a candle that nobody points at
+    }
   }, [onHover])
   useEffect(() => {
     chart.current!.show(scene)
@@ -102,18 +105,22 @@ function Legend({ t }: { t: Texts }) {
     [t.down, <rect x="4" y="1.5" width="6" height="11" fill="var(--down)" stroke="var(--down)" />],
     [t.buyAlert, <path d="M7 1.5 13 12H1Z" fill="var(--buy)" />],
     [t.sellAlert, <path d="M7 12.5 13 2H1Z" fill="var(--sell)" />],
-    [t.simulatedBuy, <circle cx="7" cy="7" r="4" fill="#fff" stroke="var(--ink)" strokeWidth="2" />],
-    [t.simulatedSell, <circle cx="7" cy="7" r="5" fill="var(--ink)" />],
+    [
+      t.simulatedBuy,
+      <circle cx="7" cy="7" r="4" fill="#fff" stroke="var(--ink)" strokeWidth="2" />,
+      t.simulatedBuyNote,
+    ],
+    [t.simulatedSell, <circle cx="7" cy="7" r="5" fill="var(--ink)" />, t.simulatedSellNote],
     [t.news, <path d="M7 1.5 12.5 7 7 12.5 1.5 7Z" fill="var(--ink)" />],
   ] as const
   return (
     <ul className="legend">
-      {signs.map(([label, sign]) => (
+      {signs.map(([label, sign, note]) => (
         <li key={label}>
           <svg width="14" height="14" aria-hidden="true">
             {sign}
           </svg>
-          {label}
+          {note ? <Note text={note}>{label}</Note> : label}
         </li>
       ))}
     </ul>

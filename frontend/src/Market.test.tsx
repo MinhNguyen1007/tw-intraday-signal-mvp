@@ -7,7 +7,16 @@ import type { ChartHandlers } from './chart.ts'
 import { Feed } from './feed.ts'
 import type { Market } from './messages.ts'
 import type { Scene } from './scene.ts'
-import { MARKET, SAMPLE_DAY, answerFor, candle, newsItem, symbolWith } from './testData.ts'
+import {
+  FIRST_CANDLE,
+  MARKET,
+  SAMPLE_DAY,
+  SECOND_CANDLE,
+  answerFor,
+  candle,
+  newsItem,
+  symbolWith,
+} from './testData.ts'
 
 // The page with a chart: symbols, candles, news, and how a click in one part shows in the
 // others. The simulated browser cannot draw, so here the chart only notes down what it was
@@ -122,6 +131,8 @@ const highlighted = () => ({
   news: chart().scene.news.filter((mark) => mark.open).map((mark) => mark.id),
 })
 
+const hint = (element: HTMLElement) => element.closest('[aria-description]')?.getAttribute('aria-description')
+
 // --- Symbols ----------------------------------------------------------------
 
 test('symbol1: both symbols with price, change and volumes, as the server sends them', async () => {
@@ -148,6 +159,15 @@ test('symbol3: a change that cannot be calculated is a dash', async () => {
   const candles = [candle('09:00', [10, 10, 10, 10])]
   await open({ ...MARKET, symbols: [symbolWith('9999', candles, { change_pct: null })] })
   expect(words(find('.symbols label'))).toMatch(/^9999 10 – /)
+})
+
+test('symbol5: the change says against which price', async () => {
+  await open()
+  // (1060 - 1050) / 1050 = 0.95%, (185.5 - 185) / 185 = 0.27%
+  expect(all('.symbols .change').map(hint)).toEqual([
+    'Against the previous close, 185',
+    'Against the previous close, 1,050',
+  ])
 })
 
 test('symbol4: the chosen symbol stays chosen when a new replay starts', async () => {
@@ -204,6 +224,25 @@ test('candle4: a new replay clears the chart', async () => {
   expect(charts.every((each) => each.removed)).toBe(true)
   expect(items()).toEqual([])
   expect(find('.chart').textContent).toContain('No prices yet')
+})
+
+test('candle5: the candle that was pointed at is forgotten with the old replay', async () => {
+  await open()
+  await click(symbol('2330'))
+  act(() => chart().handlers.onHover(SECOND_CANDLE.time_tst))
+  expect(words(find('.readout'))).toContain('09:05–09:10')
+  await send('reset', { ...REPLAY, session_time_tst: null })
+  const third = candle('09:10', [1060, 1060, 1045, 1050], [1450, 2250, 350])
+  await sendMarket({ symbols: [symbolWith('2330', [FIRST_CANDLE, SECOND_CANDLE, third])] })
+  expect(words(find('.readout'))).toContain('09:10–09:15') // the last one, not the old choice
+})
+
+test('candle6: the legend says at which prices the simulation trades', async () => {
+  await open()
+  const sign = (label: string) => all('.legend .note').find((each) => each.textContent === label)!
+  // An ask price that nobody has paid can lie above the candle, as for 2317 at 09:45.
+  expect(hint(sign('Simulated buy'))).toBe('At the ask price of the next tick, which can be above its candle')
+  expect(hint(sign('Simulated sell'))).toBe('At the bid price after the holding time, or before the session ends')
 })
 
 // --- News -------------------------------------------------------------------

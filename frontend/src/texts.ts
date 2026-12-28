@@ -61,7 +61,7 @@ const en = {
     suppressedNote: 'Same signal again too soon (cooldown)',
   },
 
-  changeNote: 'Against the previous close',
+  changeNote: (price: string) => `Against the previous close, ${price}`,
   aggressiveBuy: 'Aggressive buy',
   aggressiveSell: 'Aggressive sell',
   buyNote: 'Shares traded at the ask price or higher',
@@ -83,7 +83,9 @@ const en = {
   buyAlert: 'BUY alert',
   sellAlert: 'SELL alert',
   simulatedBuy: 'Simulated buy',
+  simulatedBuyNote: 'At the ask price of the next tick, which can be above its candle',
   simulatedSell: 'Simulated sell',
+  simulatedSellNote: 'At the bid price after the holding time, or before the session ends',
 
   news: 'News',
   newsAbout: 'News about',
@@ -224,7 +226,7 @@ const vi: Texts = {
     suppressedNote: 'Cùng tín hiệu lặp lại quá sớm (cooldown)',
   },
 
-  changeNote: 'So với giá đóng cửa hôm trước',
+  changeNote: (price) => `So với giá đóng cửa hôm trước, ${price}`,
   aggressiveBuy: 'Mua chủ động',
   aggressiveSell: 'Bán chủ động',
   buyNote: 'Khối lượng khớp ở giá ask hoặc cao hơn',
@@ -246,7 +248,9 @@ const vi: Texts = {
   buyAlert: 'Alert BUY',
   sellAlert: 'Alert SELL',
   simulatedBuy: 'Mua mô phỏng',
+  simulatedBuyNote: 'Theo giá ask của tick kế tiếp, có thể cao hơn cây nến',
   simulatedSell: 'Bán mô phỏng',
+  simulatedSellNote: 'Theo giá bid khi hết giờ giữ lệnh, hoặc trước khi hết phiên',
 
   news: 'Tin tức',
   newsAbout: 'Tin về',

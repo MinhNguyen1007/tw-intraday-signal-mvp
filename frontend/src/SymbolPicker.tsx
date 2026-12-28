@@ -25,7 +25,7 @@ export function SymbolPicker({ symbols, chosen, onChoose, t }: Props) {
           />
           <strong className="code">{each.symbol}</strong>
           <span className="last">{formatPrice(each.last_price)}</span>
-          <Note text={t.changeNote} tabStop={false} className="change">
+          <Note text={t.changeNote(formatPrice(each.prev_close))} tabStop={false} className="change">
             {each.change_pct === null ? '–' : formatChange(each.change_pct)}
           </Note>
           <span className="volumes">

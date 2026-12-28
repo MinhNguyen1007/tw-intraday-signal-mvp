@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { formatPeriod } from './format.ts'
 import type { Alert, Market } from './messages.ts'
-import { axisLabels, positionOf, sceneOf, slotsOf } from './scene.ts'
+import { apart, axisLabels, candleAt, positionOf, sceneOf, slotsOf } from './scene.ts'
 import { HOLDING, MARKET, RAISED, SAMPLE_DAY, alertWith, candle, newsItem, symbolWith } from './testData.ts'
 
 // Where everything stands on the chart. A position is counted in candles of five minutes: 0 is
@@ -28,6 +28,48 @@ test('place2: what came out before the session stands at the left edge', () => {
 
 test('place3: a time in another timezone is the same moment', () => {
   expect(positionOf('2026-12-23T01:15:10Z', MARKET)).toBe(at('09:15:10'))
+})
+
+test('place4: a mark at the edge of two candles belongs to the one that has its tick', () => {
+  const candles = ['09:10', '09:15', '13:25'].map((start) => candle(start, [1, 1, 1, 1], [1, 0, 0]))
+  const start = (time: string) => candleAt(at(time), candles, MARKET)?.time_tst.slice(11, 16)
+  // On a laptop 09:15:10 is half a pixel to the right of the edge. The mouse would hit either.
+  expect(start('09:14:59')).toBe('09:10')
+  expect(start('09:15:00')).toBe('09:15')
+  expect(start('09:15:10')).toBe('09:15')
+  expect(start('13:30:00')).toBe('13:25') // there is no candle from 13:30
+  expect(start('09:20:00')).toBeUndefined() // no trade there
+})
+
+test('apart1: two times below the chart that would cover each other move aside', () => {
+  // 20 too close, plus 4 of air: 12 for each
+  expect(apart([{ left: 100, right: 150 }, { left: 130, right: 180 }], 300)).toEqual([
+    { left: 88, right: 138 },
+    { left: 142, right: 192 },
+  ])
+  // The order in which they come does not matter, the later time stays on the right.
+  expect(apart([{ left: 130, right: 180 }, { left: 100, right: 150 }], 300)).toEqual([
+    { left: 142, right: 192 },
+    { left: 88, right: 138 },
+  ])
+})
+
+test('apart2: at the edge only the other one gives way', () => {
+  expect(apart([{ left: 0, right: 50 }, { left: 10, right: 60 }], 300)).toEqual([
+    { left: 0, right: 50 },
+    { left: 54, right: 104 },
+  ])
+  expect(apart([{ left: 240, right: 290 }, { left: 250, right: 300 }], 300)).toEqual([
+    { left: 196, right: 246 },
+    { left: 250, right: 300 },
+  ])
+})
+
+test('apart3: times with enough room stay where they are', () => {
+  const spots = [{ left: 0, right: 50 }, { left: 54, right: 104 }]
+  expect(apart(spots, 300)).toEqual(spots)
+  expect(apart([{ left: 0, right: 50 }], 300)).toEqual([{ left: 0, right: 50 }])
+  expect(apart([], 300)).toEqual([])
 })
 
 test('slots1: the axis has room for the whole session from the start', () => {

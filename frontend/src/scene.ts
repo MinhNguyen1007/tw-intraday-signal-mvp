@@ -63,7 +63,7 @@ export function sceneOf(
     session: market,
     candles,
     alerts: alerts.flatMap((alert): AlertMark[] => {
-      const candle = candleAt(alert.timestamp_tst, candles, market)
+      const candle = candleAt(positionOf(alert.timestamp_tst, market), candles, market)
       // An alert is sent at once, but its candle up to half a second later.
       if (alert.symbol !== symbol || !candle) return []
       const { simulation } = alert
@@ -117,9 +117,28 @@ export function axisLabels(session: Session, everyMinutes: number): { position: 
   return labels
 }
 
-function candleAt(time: string, candles: Candle[], session: Session): Candle | undefined {
+/** Where two texts would cover each other, both move aside. */
+export function apart<Spot extends { left: number; right: number }>(spots: Spot[], width: number): Spot[] {
+  const [a, b] = spots
+  if (!a || !b) return spots
+  if (a.left > b.left) return apart([b, a], width).toReversed()
+  const close = a.right + 4 - b.left
+  if (close <= 0) return spots
+  // Each goes half the way, but not over the edge. What is missing then, the other one goes.
+  const left = Math.max(Math.min(close / 2, a.left), close - (width - b.right))
+  return [moved(a, -left), moved(b, close - left)]
+}
+
+const moved = <Spot extends { left: number; right: number }>(spot: Spot, by: number): Spot => ({
+  ...spot,
+  left: spot.left + by,
+  right: spot.right + by,
+})
+
+/** The candle that has the ticks of this moment. */
+export function candleAt(position: number, candles: Candle[], session: Session): Candle | undefined {
   const { count } = periods(session)
-  const index = Math.min(Math.floor(positionOf(time, session) + 0.5), count - 1)
+  const index = Math.min(Math.floor(position + 0.5), count - 1)
   return candles.find((candle) => positionOf(candle.time_tst, session) + 0.5 === index)
 }
 
