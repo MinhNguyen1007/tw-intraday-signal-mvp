@@ -14,6 +14,7 @@ interface Layer {
   attached: (to: { requestUpdate: () => void }) => void
   paneViews: () => View_[]
   timeAxisPaneViews: () => View_[]
+  priceAxisViews: () => { visible: () => boolean; text: () => string; coordinate: () => number }[]
 }
 type View_ = { renderer: () => { draw: (target: object) => void } }
 type Point = { time: number; value?: number; open?: number }
@@ -24,13 +25,16 @@ const { library, WIDTH, HEIGHT } = vi.hoisted(() => ({
     data: [] as unknown[][], // what each series was given
     range: { from: 0, to: 0 },
     click: (_: object) => {},
+    options: [] as { lastValueVisible?: boolean }[], // of each series
+    cleared: 0, // how often the lines under the finger were taken away
   },
   WIDTH: 808, // 800, and 8 that stay free after the last candle
   HEIGHT: 200,
 }))
 vi.mock('lightweight-charts', () => {
   const scale = { applyOptions: () => {} }
-  const series = () => {
+  const series = (_: unknown, options: object) => {
+    library.options.push(options)
     const index = library.data.push([]) - 1
     return {
       setData: (data: unknown[]) => (library.data[index] = data),
@@ -62,6 +66,7 @@ vi.mock('lightweight-charts', () => {
       applyOptions: () => {},
       subscribeClick: (listener: (event: object) => void) => (library.click = listener),
       subscribeCrosshairMove: () => {},
+      clearCrosshairPosition: () => library.cleared++,
       remove: () => {},
     }),
   }
@@ -74,6 +79,8 @@ let chart: ReturnType<typeof createPriceChart>
 beforeEach(() => {
   library.layers = []
   library.data = []
+  library.options = []
+  library.cleared = 0
   onPick.mockClear()
   document.body.innerHTML = '<div></div>'
   const place = document.querySelector('div')!
@@ -250,4 +257,38 @@ test('axis2: the closer the look, the more times', () => {
   expect(times(0, 270)).toHaveLength(10)
   expect(times(0, 270).slice(0, 2)).toEqual(['09:00', '09:30'])
   expect(times(60, 180)).toEqual(['10:00', '10:15', '10:30', '10:45', '11:00', '11:15', '11:30', '11:45', '12:00'])
+})
+
+test('tag1: the price on the axis is the newest one, also when its candle is out of sight', () => {
+  // The library would write the last price in sight there, next to a line at the newest price.
+  expect(library.options[0]!.lastValueVisible).toBe(false)
+  const candles = [candle('09:00', [1050, 1055, 1050, 1050]), candle('10:00', [1060, 1075, 1060, 1070])]
+  const market = { ...MARKET, symbols: [symbolWith('2330', candles)] }
+  const scene = sceneOf(market, market.symbols[0]!, [], null, null)
+  const tags = () => (library.layers[0] as Layer).priceAxisViews().filter((tag) => tag.visible())
+  for (const [from, to] of [[0, 270], [0, 30]] as const) {
+    chart.show(scene, view(from, to))
+    // (1100 - 1070) * 2 = 60 pixels from the top
+    expect(tags().map((tag) => [tag.text(), tag.coordinate()])).toEqual([['1,070', 60]])
+  }
+  chart.show({ ...scene, candles: [] }, view(0, 270))
+  expect(tags()).toEqual([]) // no price yet
+})
+
+test('tag2: a newest price far above or below the part in sight has no tag', () => {
+  // The pane is 200 pixels high: 1100 stands at 0 and 1000 at 200.
+  const priced = (last: number) => {
+    const market = { ...MARKET, symbols: [symbolWith('2330', [candle('09:00', [last, last, last, last])])] }
+    chart.show(sceneOf(market, market.symbols[0]!, [], null, null), view(0, 270))
+    return (library.layers[0] as Layer).priceAxisViews().filter((tag) => tag.visible()).length
+  }
+  expect([1050, 1101, 999].map(priced)).toEqual([1, 0, 0])
+})
+
+test('finger1: another alert or symbol ends what a finger has left on the chart', () => {
+  chart.show(sceneWith(5, 270, SAMPLE_DAY), view(0, 270))
+  chart.show(sceneWith(5, 270, SAMPLE_DAY), view(0, 90)) // only another part of the same
+  expect(library.cleared).toBe(0)
+  chart.show(sceneWith(5, 270, SAMPLE_DAY, FIRST.alert_id), view(0, 90))
+  expect(library.cleared).toBe(1)
 })

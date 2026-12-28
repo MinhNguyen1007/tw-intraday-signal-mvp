@@ -47,6 +47,7 @@ vi.mock('lightweight-charts', () => {
       applyOptions: () => {},
       subscribeClick: (listener: (event: object) => void) => (library.click = listener),
       subscribeCrosshairMove: (listener: (event: object) => void) => (library.move = listener),
+      clearCrosshairPosition: () => {},
       remove: () => {},
     }),
   }

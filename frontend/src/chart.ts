@@ -11,6 +11,7 @@ import {
   type IPrimitivePaneView,
   type ISeriesApi,
   type ISeriesPrimitive,
+  type ISeriesPrimitiveAxisView,
   LineStyle,
   type MouseEventParams,
   type Logical,
@@ -103,6 +104,7 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
     borderDownColor: color.down,
     wickColor: color.candle,
     priceLineColor: color.soft,
+    lastValueVisible: false, // it would be the last price in sight, see `tag`
     // The axis also asks for places between two prices, with all their digits.
     priceFormat: { type: 'custom', formatter: (p: number) => formatPrice(Number(p.toFixed(2))), minMove: 0.01 },
   })
@@ -335,7 +337,18 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
     return paneIndex === 0 ? pickAlert(point.x, point.y) : pickNews(point.x, point.y)
   }
 
-  const onPrice = new Layer({ back: [drawGrid, drawHighlights], front: [drawAlerts], axis: drawAxis, pick: pickAlert })
+  /** The newest price on the axis, at the end of its dotted line. */
+  const tag = {
+    price: () => scene?.candles.at(-1)?.close ?? null,
+    coordinate: () => yOf(tag.price() ?? 0),
+    text: () => formatPrice(tag.price() ?? 0),
+    textColor: () => '#ffffff',
+    backColor: () => color.soft,
+    visible: () => tag.price() !== null && tag.coordinate() >= 0 && tag.coordinate() <= pricePane!.getHeight(),
+  }
+  const onPrice = new Layer({
+    ...{ back: [drawGrid, drawHighlights], front: [drawAlerts], axis: drawAxis, pick: pickAlert, tag },
+  })
   const onVolume = new Layer({ back: [drawGrid, drawHighlights], front: [drawNews], pick: pickNews })
   price.attachPrimitive(onPrice)
   buy.attachPrimitive(onVolume)
@@ -405,6 +418,10 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
       const before = { scene, view }
       scene = next
       view = nextView ?? whole(dayOf(next))
+      const openIn = (each: Scene | null) => each?.alerts.find((mark) => mark.open)?.id
+      if (before.scene && (before.scene.symbol !== next.symbol || openIn(before.scene) !== openIn(next))) {
+        chart.clearCrosshairPosition() // a finger leaves it where it was
+      }
       const newCandles = before.scene?.candles !== next.candles
       if (newCandles) showCandles(next)
       // With new candles too, or the library would follow the last one to the right edge.
@@ -443,12 +460,20 @@ type Draw = (canvas: CanvasRenderingContext2D, size: { width: number; height: nu
 class Layer implements ISeriesPrimitive<Time> {
   #views: IPrimitivePaneView[]
   #axisViews: IPrimitivePaneView[]
+  #tags: ISeriesPrimitiveAxisView[]
   #pick: (x: number, y: number) => Spot | null
   #requestUpdate = () => {}
 
-  constructor(parts: { back: Draw[]; front: Draw[]; axis?: Draw; pick: Layer['hit'] }) {
+  constructor(parts: {
+    back: Draw[]
+    front: Draw[]
+    axis?: Draw
+    pick: Layer['hit']
+    tag?: ISeriesPrimitiveAxisView
+  }) {
     this.#views = [viewOf(parts.back, 'bottom'), viewOf(parts.front, 'top')]
     this.#axisViews = parts.axis ? [viewOf([parts.axis], 'top')] : []
+    this.#tags = parts.tag ? [parts.tag] : []
     this.#pick = parts.pick
   }
 
@@ -461,6 +486,7 @@ class Layer implements ISeriesPrimitive<Time> {
   }
   paneViews = () => this.#views
   timeAxisPaneViews = () => this.#axisViews
+  priceAxisViews = () => this.#tags
   hitTest(x: number, y: number) {
     const picked = this.#pick(x, y)
     return picked && { externalId: picked.id, zOrder: 'top' as const, cursorStyle: 'pointer' }
