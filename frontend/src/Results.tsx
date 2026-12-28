@@ -13,7 +13,7 @@ import { type Language, TEXTS } from './texts.ts'
 
 type Tab = 'news' | 'report'
 
-const NEW_MS = 5_000 // so long a new alert is lit up. style.css knows it too.
+const NEW_MS = 5_000 // so long a new alert is lit up
 
 /** Symbols, chart and alerts, and next to them news and report. What is chosen in one part shows
  *  in all others, so it is kept here. */

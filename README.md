@@ -32,8 +32,10 @@ docker compose up --build
 
 1. When the log says `Application startup complete`, open http://127.0.0.1:8000/.
 2. Choose **600x** and press **Start replay**. It takes about half a minute, or 4.5 minutes at 60x.
-3. Click an alert to see it on the chart and read its report. Point at a candle for its prices, and
-   at an underlined word for its meaning.
+3. Click an alert to see it on the chart with its net return, and to read its report. The newest
+   alert is on top. **Deselect**, above the chart, goes back to the newest candle.
+4. Point at a candle for its prices, at a trade for its net return, and at an underlined word for
+   its meaning.
 
 The result is the same every time:
 
@@ -357,7 +359,7 @@ npm --prefix frontend test
 npm --prefix frontend test
 ```
 
-There are 1,273 Python tests, which take one to two minutes, and 380 tests of the dashboard. The
+There are 1,273 Python tests, which take one to two minutes, and 409 tests of the dashboard. The
 five groups that the task asks for, and the same promise for the chart:
 
 | Group                                                            | File                                                                |
