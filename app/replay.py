@@ -15,7 +15,7 @@ import traceback
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
 
 from app.bot import (
@@ -36,10 +36,12 @@ from app.engine import (
     SESSION_OPEN,
     TST,
     Engine,
+    TickCleaner,
     read_rows,
     row_time,
 )
 from app.feed import Feed
+from app.market import NEWS_FIELDS, Market
 from app.models import Config
 from app.report import LLM, Unavailable, filter_news, write_report
 from app.store import Store
@@ -62,15 +64,15 @@ DONE = "DONE"
 NO_REPORT = "NO_REPORT"  # the replay stopped before the trade had a result
 
 # Types of the messages for the browsers. Each one replaces something as a whole.
-RESET = "reset"  # a new replay: its state, and the list of alerts is empty again
+RESET = "reset"  # a new replay: its state, and alerts and market are empty again
 REPLAY = "replay"  # the state of the replay
 ALERT = "alert"  # one row of the list, new or changed
+MARKET = "market"  # follows every REPLAY: the candles and news that are new or changed
 
 # The progress is sent at most this often, in real time. The day has over 2,000 ticks.
 PROGRESS_INTERVAL_SEC = 0.5
 
 TICK_COLUMNS = ("timestamp_tst", "symbol", "price", "volume_shares", "bid1", "ask1", "prev_close")
-NEWS_FIELDS = ("id", "timestamp_tst", "symbol", "language", "headline", "body")
 
 
 class AlreadyRunning(Exception):
@@ -126,13 +128,23 @@ def _is_time(text: str) -> bool:
     return True
 
 
-def session_day(rows: list[tuple[int, dict]]) -> date:
-    """The trading day of the file: the date of the first row inside the session."""
+def session_times(rows: list[tuple[int, dict]]) -> tuple[datetime, datetime]:
+    """Opening and close on the day of the file: the date of the first row inside a session."""
     for _, row in rows:
         moment = row_time(row)
         if moment and SESSION_OPEN <= moment.time() <= SESSION_CLOSE:
-            return moment.date()
+            day = moment.date()
+            return (
+                datetime.combine(day, SESSION_OPEN, TST),
+                datetime.combine(day, SESSION_CLOSE, TST),
+            )
     raise BadDataFile("ticks.csv has no row inside the session")
+
+
+def time_after(row: dict, now: datetime, closing: datetime) -> datetime:
+    """The session time once this row is read. It never goes back. Dirty rows may have no time,
+    or one outside the session."""
+    return max(now, min(row_time(row) or now, closing))
 
 
 @dataclass(frozen=True)
@@ -187,6 +199,7 @@ class Replay:
         self._deliveries = store.deliveries()  # alert_id -> Delivery
         self._progress_sent_at = clock.now()
         self._progress_waits = False  # there are ticks that no message has told about
+        self._market = Market()
 
         seq, state = store.load_replay() or (0, {})
         self._seq = seq
@@ -202,6 +215,9 @@ class Replay:
             self._row(alert, reports.get(alert["alert_id"])) for alert in self._store.alerts()
         ]
         return {"seq": self._seq, "replay": self.state(), "alerts": alerts}
+
+    def market(self) -> dict:
+        return {"seq": self._seq} | self._market.snapshot(self._session_time())
 
     def report(self, alert_id: str) -> dict | None:
         """The report of an alert, its status and the cited news. None: no such alert."""
@@ -234,6 +250,10 @@ class Replay:
 
     def state(self) -> dict:
         return asdict(self._state)
+
+    def _session_time(self) -> datetime | None:
+        text = self._state.session_time_tst
+        return datetime.fromisoformat(text) if text else None
 
     def start(self, speed: float) -> None:
         """Forget the previous result and replay the day in the background."""
@@ -271,6 +291,39 @@ class Replay:
         self._open_queue(news)
         for alert in missing:
             self._queue.put_nowait(alert)
+
+    def restore_market(self) -> None:
+        """Called when the server starts. The market is not in the database, because every bit
+        of it follows from the rows that the last replay had read, and those are known."""
+        now = self._session_time()
+        if now is None:
+            return
+        try:
+            self._market = self._market_until(now)
+        except BadDataFile as error:
+            logger.error("no chart of the last replay: %s", error)
+
+    def _market_until(self, now: datetime) -> Market:
+        """Read again what had been read. If the file is not the same any more, a chart would
+        not fit to the alerts, so there is none."""
+        state = self._state
+        rows = load_ticks(self._data_dir / "ticks.csv")
+        opening, closing = session_times(rows)
+        market = Market((opening, closing), load_news(self._data_dir / "news.json"))
+
+        cleaner = TickCleaner(self._config)
+        reached = opening
+        for line, row in rows[: state.clean_ticks + state.dirty_ticks + state.flagged_ticks]:
+            reached = time_after(row, reached, closing)
+            if tick := cleaner.process(row, line):
+                market.add(tick)
+
+        counts = (cleaner.clean_count, cleaner.dirty_count, cleaner.flagged_count)
+        if counts != (state.clean_ticks, state.dirty_ticks, state.flagged_ticks) or now != (
+            closing if state.status == FINISHED else reached
+        ):
+            raise BadDataFile("ticks.csv has changed since then")
+        return market
 
     async def stop(self) -> None:
         """Called when the server shuts down. Unwritten reports are left for the next start."""
@@ -311,12 +364,12 @@ class Replay:
 
     async def _play(self) -> None:
         rows = load_ticks(self._data_dir / "ticks.csv")
-        self._open_queue(load_news(self._data_dir / "news.json"))
+        news = load_news(self._data_dir / "news.json")
+        self._open_queue(news)
         engine = Engine(self._config)
 
-        day = session_day(rows)
-        opening = datetime.combine(day, SESSION_OPEN, TST)
-        closing = datetime.combine(day, SESSION_CLOSE, TST)
+        opening, closing = session_times(rows)
+        self._market = Market((opening, closing), news)
         started_at = self._clock.now()
 
         async def wait_until(moment: datetime) -> None:
@@ -333,10 +386,14 @@ class Replay:
         now = opening
         self._update(session_time_tst=now.isoformat())
         for line, row in rows:
-            # Dirty rows may have no time, or one outside the session.
-            now = max(now, min(row_time(row) or now, closing))
+            now = time_after(row, now, closing)
             await wait_until(now)
-            self._update(engine.process(row, line), **_progress(engine, now))
+            tick = engine.cleaner.process(row, line)
+            alerts = engine.process_tick(tick) if tick else ()
+            self._update(alerts, **_progress(engine, now))
+            # Last, so that the chart is never ahead of the clock, not even if saving fails.
+            if tick:
+                self._market.add(tick)
 
         # Only at the close is it certain that no other tick will come.
         await wait_until(closing)
@@ -439,8 +496,12 @@ class Replay:
         state = replace(self._state, **changes)
         # The progress alone is not worth a disk write for every tick.
         if alerts or "status" in changes:
-            self._store.save(self._seq + len(alerts) + 1, asdict(state), alerts, clear)
+            # The seq after the messages below: one per alert, REPLAY and MARKET, or only one.
+            others = 2 if "status" in changes and not clear else 1
+            self._store.save(self._seq + len(alerts) + others, asdict(state), alerts, clear)
         self._state = state
+        if clear:
+            self._market = Market()
 
         for alert in alerts:
             if alert["alert_id"] not in self._deliveries:
@@ -461,6 +522,10 @@ class Replay:
 
     def _publish_state(self, type_: str) -> None:
         self._publish(type_, self.state())
+        if type_ == REPLAY:
+            self._seq += 1
+            changes = self._market.take_changes(self._session_time())
+            self.feed.publish(self._seq, MARKET, changes, market=True)
         self._progress_sent_at = self._clock.now()
         self._progress_waits = False
 

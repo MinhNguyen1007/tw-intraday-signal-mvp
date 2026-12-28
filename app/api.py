@@ -78,6 +78,7 @@ async def get_replay(
             store, config, settings.data_dir, settings.clock, settings.bot, settings.llm
         )
         replay.write_missing_reports()
+        replay.restore_market()
         yield replay
         await replay.stop()
 
@@ -126,15 +127,24 @@ async def read_report(alert_id: str, replay: ReplayDep) -> dict:
     return report
 
 
+@router.get("/market")
+async def read_market(replay: ReplayDep) -> dict:
+    """Candles, volumes and news up to the session time of the replay, never after it."""
+    return replay.market()
+
+
 @router.websocket("/ws/alerts")
-async def stream_alerts(websocket: WebSocket, replay: ReplayDep) -> None:
+async def stream_alerts(websocket: WebSocket, replay: ReplayDep, market: bool = False) -> None:
     """Every change as {"seq", "type", "data"}, see the types in app/replay.py.
+
+    The messages called `market` are only sent with ?market=true. They belong to GET /market
+    in the same way as the others belong to GET /alerts.
 
     A browser opens this first and then loads GET /alerts. It ignores each message whose seq
     is not above the seq of that list. After a lost connection it does both again.
     """
     # Subscribe before accepting: once the browser sees the connection, it misses nothing.
-    with replay.feed.subscribe() as messages:
+    with replay.feed.subscribe(market) as messages:
         await websocket.accept()
         sender = asyncio.create_task(_send_messages(websocket, messages))
         try:
