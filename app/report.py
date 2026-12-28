@@ -205,7 +205,7 @@ def template_claims(alert: dict, news: list[dict]) -> list[dict]:
     claims = [_signal_claim(alert), _size_claim(alert), *_trade_claims(alert)]
     if news:
         ids = [item["id"] for item in news]
-        text = f"Related news published by the time of the alert: {', '.join(ids)}."
+        text = "Related news was already public at the time of the alert."
         return [*claims, {"text": text, "fields": [], "citations": ids}]
     text = "No related news had been published by the time of the alert."
     return [*claims, _alert_claim(alert, text)]

@@ -790,7 +790,7 @@ def test_tpl1_a_finished_trade():
         "The simulated trade entered at 1,060 TWD at 09:15:12 TST and exited at 1,050 TWD "
         "at 09:30:22 TST, after the 15-minute holding period.",
         "Gross return was -0.9434% and net return after costs was -1.5081%.",
-        "Related news published by the time of the alert: N01, N03.",
+        "Related news was already public at the time of the alert.",
     ]
 
 
