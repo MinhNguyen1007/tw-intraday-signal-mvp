@@ -36,6 +36,7 @@ test('text2: English texts are English', () => {
 test('text3: the words of the trade are not translated', () => {
   for (const word of ['tick', 'replay', 'alert']) {
     for (const [name, english] of Object.entries(EN)) {
+      if (name === 'title') continue // the page has a Vietnamese name of its own, see title1
       // "Start again" needs no "replay" in English, but where English has the word, so has
       // Vietnamese.
       if (new RegExp(`\\b${word}`, 'i').test(english)) {
@@ -58,10 +59,51 @@ test('text5: no problem shows a code or the words of a program', () => {
   }
 })
 
+test('title1: the name of the page', () => {
+  expect(TEXTS.en.title).toBe('Taiwan Intraday Signal Replay')
+  expect(TEXTS.vi.title).toBe('Mô phỏng tín hiệu trong ngày trên thị trường Đài Loan')
+})
+
+test('words1: a trade is opened and closed, and has a gross and a net return', () => {
+  for (const [name, english] of Object.entries(EN)) {
+    expect(english, name).not.toMatch(/\bsold\b|\bholding\b(?! period)|not bought|money|average (net|gross)(?! return)/i)
+  }
+  for (const [name, vietnamese] of Object.entries(VI)) {
+    expect(vietnamese, name).not.toMatch(/đã bán|được bán|đang giữ|chờ mua|(net|gross) trung bình|gắn cờ/i)
+  }
+})
+
+test('words2: in Vietnamese the ask and the bid price are explained wherever they are named', () => {
+  for (const [name, vietnamese] of Object.entries(VI)) {
+    expect(vietnamese.replaceAll('giá chào bán (ask)', '').replaceAll('giá chào mua (bid)', ''), name).not.toMatch(
+      /\b(ask|bid)\b/,
+    )
+  }
+  expect(TEXTS.vi.unknownNote).toBe('Khối lượng khớp giữa giá chào mua và giá chào bán, không rõ chiều')
+})
+
+test('words3: the counts of the ticks and alerts', () => {
+  const { flagged, flaggedNote, suppressedNote } = TEXTS.en.counts
+  expect([flagged, flaggedNote, suppressedNote]).toEqual([
+    'Flagged ticks',
+    'Not used: price outside the daily price limit',
+    'Same signal repeated within the cooldown period',
+  ])
+  const vi = TEXTS.vi.counts
+  expect([vi.flagged, vi.flaggedNote, vi.suppressedNote]).toEqual([
+    'Tick bất thường',
+    'Không dùng: giá vượt biên độ dao động trong ngày',
+    'Cùng tín hiệu lặp lại trong thời gian chờ (cooldown)',
+  ])
+})
+
 // The only texts that may be longer than a label, each with its own limit.
 const LONGER: Record<string, number> = {
-  'firstLook.what': 120, // seen once, before the first replay
-  signalNote: 150, // a hidden note that explains two rules with all their numbers
+  'firstLook.what': 121, // seen once, before the first replay
+  signalNote: 172, // a hidden note that explains two rules with all their numbers
+  signalNoteWithoutNumbers: 77,
+  simulatedSellNote: 76, // a hidden note, as is the next one
+  costsNote: 102,
 }
 
 test('text8: a text is a label or a short sentence, not a lesson', () => {

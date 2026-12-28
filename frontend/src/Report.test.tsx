@@ -65,12 +65,12 @@ test('head2: the kind of the signal explains itself, with the settings of this v
   await show(alertWith({ params }))
   expect(kind().textContent).toBe('Large print')
   expect(kind().getAttribute('aria-description')).toMatch(
-    /^Large print: one trade worth at least 2,500,000 TWD\. Split order: at least 3 trades within 10 seconds,/,
+    /^Large print: a single executed trade worth at least 2,500,000 TWD\. Split order: at least 3 executed trades on the same side within 10 seconds,/,
   )
   await act(() => root.unmount())
   await show(SAMPLE_DAY[1]!, reportWith(), 'vi')
-  expect(kind().textContent).toBe('Chia nhỏ')
-  expect(kind().getAttribute('aria-description')).toMatch(/^Lệnh lớn: một lệnh khớp trị giá từ 1,000,000 TWD\. Chia nhỏ: /)
+  expect(kind().textContent).toBe('Lệnh chia nhỏ')
+  expect(kind().getAttribute('aria-description')).toMatch(/^Lệnh lớn: một lệnh khớp trị giá từ 1,000,000 TWD\. Lệnh chia nhỏ: /)
   await act(() => root.unmount())
   await show(alertWith({ params: undefined }))
   expect(kind().getAttribute('aria-description')).toBe(
@@ -80,18 +80,18 @@ test('head2: the kind of the signal explains itself, with the settings of this v
 
 test('trade1: the simulated trade in four figures, as Module 1 has sent them', async () => {
   await show(FIRST)
-  expect(tiles()).toEqual(['Entry 1,060 09:15:12 TST', 'Exit 1,050 09:30:22 TST', 'Gross -0.9434%', 'Net -1.5081%'])
+  expect(tiles()).toEqual(['Entry 1,060 09:15:12 TST', 'Exit 1,050 09:30:22 TST', 'Gross return -0.9434%', 'Net return -1.5081%'])
 })
 
 test('trade2: a trade that is still open has no result yet', async () => {
   await show(HOLDING)
-  expect(tiles()).toEqual(['Entry 1,060 09:15:12 TST', 'Exit Holding', 'Gross –', 'Net –'])
+  expect(tiles()).toEqual(['Entry 1,060 09:15:12 TST', 'Exit Open', 'Gross return –', 'Net return –'])
 })
 
 test.each([
   ['a sell alert', SAMPLE_DAY[2]!, 'No trade: long-only simulation', 'Không giao dịch: chỉ mô phỏng lệnh mua'],
-  ['an alert that waits for its price', RAISED, 'Waiting to buy', 'Chờ mua'],
-  ['an alert without a price after it', alertWith({}, { ...RAISED.simulation, status: 'NO_ENTRY' }), 'Not bought', 'Không mua được'],
+  ['an alert that waits for its price', RAISED, 'Waiting for entry', 'Chờ vào lệnh'],
+  ['an alert without a price after it', alertWith({}, { ...RAISED.simulation, status: 'NO_ENTRY' }), 'No entry', 'Không vào được lệnh'],
 ])('trade3: %s has a state instead of figures', async (_, alert, english, vietnamese) => {
   await show(alert)
   expect(tiles()).toEqual([])

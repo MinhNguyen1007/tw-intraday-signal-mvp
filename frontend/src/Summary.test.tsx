@@ -103,27 +103,27 @@ const sums = () => all('#summary .sums > div').map(words)
 
 test('glance1: the sample day', async () => {
   await open()
-  expect(find('.conclusion').textContent).toBe('All 5 simulated trades lost money')
+  expect(find('.conclusion').textContent).toBe('All 5 simulated trades closed at a loss')
   expect(tiles()).toEqual([
     'Alerts 7 5 buy · 2 sell',
     'Profitable trades 0 / 5',
-    'Average net -1.2063%',
+    'Average net return -1.2063%',
     'VERIFIED reports 0 / 7 AI not configured',
   ])
-  expect(sums()).toEqual(['Price change (average gross) -0.6398%', 'Costs (net minus gross) -0.5664%'])
+  expect(sums()).toEqual(['Average gross return -0.6398%', 'Average cost drag -0.5664%'])
 })
 
 test('glance2: before anything is sold there are dashes, because a zero would be a claim', async () => {
   await open(RUNNING, [], NO_SUMMARY)
-  expect(find('.conclusion').textContent).toBe('No simulated trade sold yet')
-  expect(tiles()).toEqual(['Alerts 0', 'Profitable trades –', 'Average net –', 'VERIFIED reports –'])
-  expect(sums()).toEqual(['Price change (average gross) –', 'Costs (net minus gross) –'])
+  expect(find('.conclusion').textContent).toBe('No closed trades yet')
+  expect(tiles()).toEqual(['Alerts 0', 'Profitable trades –', 'Average net return –', 'VERIFIED reports –'])
+  expect(sums()).toEqual(['Average gross return –', 'Average cost drag –'])
   expect(bars()).toEqual([])
 })
 
 test('glance3: a server that sends no summary leaves dashes, and the page works', async () => {
   await open(FINISHED, SAMPLE_DAY, null)
-  expect(tiles()).toEqual(['Alerts –', 'Profitable trades –', 'Average net –', 'VERIFIED reports –'])
+  expect(tiles()).toEqual(['Alerts –', 'Profitable trades –', 'Average net return –', 'VERIFIED reports –'])
   expect(bars()).toHaveLength(5)
 })
 
@@ -134,34 +134,34 @@ test('glance4: an alert whose side is not known is counted too', async () => {
 
 test('glance5: it follows the replay', async () => {
   await open(RUNNING, SAMPLE_DAY.slice(0, 1), { ...SUMMARY, alerts: 1, trades: 1, losses: 1 })
-  expect(find('.conclusion').textContent).toBe('The only simulated trade so far lost money')
+  expect(find('.conclusion').textContent).toBe('The only simulated trade so far closed at a loss')
   await send('alert', SAMPLE_DAY[1]!, { summary: { ...SUMMARY, alerts: 2, trades: 2, losses: 2 } })
-  expect(find('.conclusion').textContent).toBe('Both simulated trades so far lost money')
+  expect(find('.conclusion').textContent).toBe('Both simulated trades so far closed at a loss')
   expect(bars()).toHaveLength(2)
   await send('reset', RUNNING, { summary: NO_SUMMARY })
-  expect(find('.conclusion').textContent).toBe('No simulated trade sold yet')
+  expect(find('.conclusion').textContent).toBe('No closed trades yet')
   expect(bars()).toHaveLength(0)
 })
 
 test('glance6: how it is worked out, and what it cannot tell, stands in hidden notes', async () => {
   await open()
   const notes = () => all('#summary [aria-description]').map((each) => each.getAttribute('aria-description'))
-  expect(notes()[0]).toMatch(/all count the same.*unrounded.*Few trades on simulated data: not a measure of the strategy/)
+  expect(notes()[0]).toMatch(/Simple average of closed trades, .*before rounding.*Small sample of simulated data, not a measure of strategy performance/)
   expect(find('#summary').textContent).not.toContain('strategy')
   await click(find('button[lang="vi"]'))
-  expect(notes()[0]).toMatch(/mỗi giao dịch như nhau.*chưa làm tròn.*Ít giao dịch, dữ liệu giả lập: không dùng để đánh giá chiến lược/)
+  expect(notes()[0]).toMatch(/Trung bình cộng các giao dịch đã đóng, .*trước khi làm tròn.*Ít giao dịch, dữ liệu giả lập: không dùng để đánh giá chiến lược/)
 })
 
 test('glance8: as long as nothing is sold, a few words stand where the trades will be', async () => {
   const list = () => words(find('#summary .newest'))
   const held = alertWith({ alert_id: 'HELD' }, { status: 'OPEN', exit_price: null, net_return_pct: null })
   await open(IDLE, [], NO_SUMMARY)
-  expect(list()).toBe('No sold trades')
+  expect(list()).toBe('No closed trades')
   await click(find('button[lang="vi"]'))
-  expect(list()).toBe('Không có giao dịch đã bán')
+  expect(list()).toBe('Không có giao dịch đã đóng')
   await click(find('button[lang="en"]'))
   await send('alert', held, { summary: { ...NO_SUMMARY, alerts: 1, buy_alerts: 1 } })
-  expect(list()).toBe('No sold trades') // one is bought, which is not a result
+  expect(list()).toBe('No closed trades') // one is bought, which is not a result
   await send('alert', SAMPLE_DAY[0]!, { summary: { ...NO_SUMMARY, alerts: 2, buy_alerts: 2, trades: 1, losses: 1 } })
   expect(list()).toBe('09:15:10 2330 -1.5081%')
 })
@@ -174,10 +174,30 @@ test('glance7: in Vietnamese', async () => {
   expect(tiles()).toEqual([
     'Alert 7 5 mua · 2 bán',
     'Giao dịch có lãi 0 / 5',
-    'Net trung bình -1.2063%',
+    'Tỷ suất sinh lời ròng trung bình -1.2063%',
     'Báo cáo VERIFIED 0 / 7 Chưa cấu hình AI',
   ])
-  expect(sums()).toEqual(['Biến động giá (gross trung bình) -0.6398%', 'Chi phí (net trừ gross) -0.5664%'])
+  expect(sums()).toEqual(['Tỷ suất sinh lời gộp trung bình -0.6398%', 'Ảnh hưởng của chi phí (trung bình) -0.5664%'])
+})
+
+test('glance9: the two averages below the bars explain themselves', async () => {
+  const notes = () => all('#summary .sums [aria-description]').map((each) => [each.textContent, each.getAttribute('aria-description')])
+  await open()
+  expect(notes()).toEqual([
+    ['Average gross return', 'Price change only, before costs'],
+    [
+      'Average cost drag',
+      'Net return minus gross return: the effect of commission, tax and slippage. Calculated before rounding',
+    ],
+  ])
+  await click(find('button[lang="vi"]'))
+  expect(notes()).toEqual([
+    ['Tỷ suất sinh lời gộp trung bình', 'Chỉ tính chênh lệch giá, chưa trừ chi phí'],
+    [
+      'Ảnh hưởng của chi phí (trung bình)',
+      'Tỷ suất ròng trừ tỷ suất gộp: phần mất đi vì phí giao dịch, thuế và trượt giá. Tính trước khi làm tròn',
+    ],
+  ])
 })
 
 test('noai1: no report is VERIFIED because no AI is set up, and it says so in the words of the report', async () => {

@@ -18,7 +18,7 @@ function open(alerts: Alert[], language: Language = 'en') {
 }
 
 const HEAD = [
-  'TST ICT', 'Symbol', 'Side', 'Signal', 'Shares', 'Trade', 'Entry', 'Exit', 'Gross', 'Net', 'Report', 'Telegram',
+  'TST ICT', 'Symbol', 'Side', 'Signal', 'Shares', 'Position', 'Entry', 'Exit', 'Gross', 'Net', 'Report', 'Telegram',
 ]
 
 test('table1: the seven alerts of the sample day', () => {
@@ -27,21 +27,21 @@ test('table1: the seven alerts of the sample day', () => {
   const table = open(SAMPLE_DAY)
   expect(table.head).toEqual(HEAD)
   expect(table.rows).toEqual([
-    ['09:15:10 08:15:10', '2330', 'BUY', 'Large print', '1,500', 'Sold', '1,060', '1,050', '-0.9434%', '-1.5081%', 'FALLBACK', 'Mock'],
-    ['09:45:07 08:45:07', '2317', 'BUY', 'Split order', '9,000', 'Sold', '186.5', '185', '-0.8043%', '-1.3698%', 'FALLBACK', 'Mock'],
+    ['09:15:10 08:15:10', '2330', 'BUY', 'Large print', '1,500', 'Closed', '1,060', '1,050', '-0.9434%', '-1.5081%', 'FALLBACK', 'Mock'],
+    ['09:45:07 08:45:07', '2317', 'BUY', 'Split order', '9,000', 'Closed', '186.5', '185', '-0.8043%', '-1.3698%', 'FALLBACK', 'Mock'],
     ['10:20:00 09:20:00', '2330', 'SELL', 'Large print', '2,000', '–', '–', '–', '–', '–', 'FALLBACK', 'Mock'],
     ['11:05:18 10:05:18', '2317', 'SELL', 'Split order', '9,000', '–', '–', '–', '–', '–', 'FALLBACK', 'Mock'],
-    ['11:40:00 10:40:00', '2317', 'BUY', 'Large print', '6,000', 'Sold', '189.5', '188.5', '-0.5277%', '-1.0948%', 'FALLBACK', 'Mock'],
-    ['12:30:09 11:30:09', '2330', 'BUY', 'Split order', '1,500', 'Sold', '1,080', '1,075', '-0.4630%', '-1.0304%', 'FALLBACK', 'Mock'],
-    ['13:25:00 12:25:00', '2330', 'BUY', 'Large print', '1,000', 'Sold', '1,085', '1,080', '-0.4608%', '-1.0283%', 'FALLBACK', 'Mock'],
+    ['11:40:00 10:40:00', '2317', 'BUY', 'Large print', '6,000', 'Closed', '189.5', '188.5', '-0.5277%', '-1.0948%', 'FALLBACK', 'Mock'],
+    ['12:30:09 11:30:09', '2330', 'BUY', 'Split order', '1,500', 'Closed', '1,080', '1,075', '-0.4630%', '-1.0304%', 'FALLBACK', 'Mock'],
+    ['13:25:00 12:25:00', '2330', 'BUY', 'Large print', '1,000', 'Closed', '1,085', '1,080', '-0.4608%', '-1.0283%', 'FALLBACK', 'Mock'],
   ])
 })
 
 test('table2: a trade without a result shows a dash instead of zero', () => {
   const [raised, holding] = open([RAISED, HOLDING]).rows
   // Trade, entry, exit, gross, net, report, Telegram
-  expect(raised!.slice(5)).toEqual(['Waiting to buy', '–', '–', '–', '–', 'Waiting for exit', 'Mock'])
-  expect(holding!.slice(5)).toEqual(['Holding', '1,060', '–', '–', '–', 'Waiting for exit', 'Mock'])
+  expect(raised!.slice(5)).toEqual(['Waiting for entry', '–', '–', '–', '–', 'Waiting for exit', 'Mock'])
+  expect(holding!.slice(5)).toEqual(['Open', '1,060', '–', '–', '–', 'Waiting for exit', 'Mock'])
 })
 
 test('table3: an alert that is no BUY has dashes, and a hidden note that says why', () => {
@@ -55,7 +55,7 @@ test('table3: an alert that is no BUY has dashes, and a hidden note that says wh
   expect(rows.map((row) => [row[2], ...row.slice(5, 10)])).toEqual([
     ['SELL', '–', '–', '–', '–', '–'],
     ['UNKNOWN', '–', '–', '–', '–', '–'],
-    ['BUY', 'Not bought', '–', '–', '–', '–'], // raised so late that no tick was left to buy at
+    ['BUY', 'No entry', '–', '–', '–', '–'], // raised so late that no tick was left to buy at
   ])
   const notes = [...page.querySelectorAll('tbody tr')].map((row) =>
     [...row.querySelectorAll('[aria-description]')].map((note) => note.getAttribute('aria-description')),
@@ -110,10 +110,10 @@ test('table7: in Vietnamese the words change, the codes and numbers do not', () 
     'TST ICT', 'Mã', 'Chiều', 'Tín hiệu', 'Khối lượng', 'Vị thế', 'Giá vào', 'Giá ra', 'Gross', 'Net', 'Báo cáo', 'Telegram',
   ])
   expect(table.rows).toEqual([
-    ['09:45:07 08:45:07', '2317', 'BUY', 'Chia nhỏ', '9,000', 'Đã bán', '186.5', '185', '-0.8043%', '-1.3698%', 'FALLBACK', 'Giả lập'],
+    ['09:45:07 08:45:07', '2317', 'BUY', 'Lệnh chia nhỏ', '9,000', 'Đã đóng', '186.5', '185', '-0.8043%', '-1.3698%', 'FALLBACK', 'Giả lập'],
     ['10:20:00 09:20:00', '2330', 'SELL', 'Lệnh lớn', '2,000', '–', '–', '–', '–', '–', 'FALLBACK', 'Giả lập'],
-    ['09:15:10 08:15:10', '2330', 'BUY', 'Lệnh lớn', '1,500', 'Chờ mua', '–', '–', '–', '–', 'Chờ đóng vị thế', 'Giả lập'],
-    ['09:15:10 08:15:10', '2330', 'BUY', 'Lệnh lớn', '1,500', 'Đang giữ', '1,060', '–', '–', '–', 'Chờ đóng vị thế', 'Giả lập'],
+    ['09:15:10 08:15:10', '2330', 'BUY', 'Lệnh lớn', '1,500', 'Chờ vào lệnh', '–', '–', '–', '–', 'Chờ đóng vị thế', 'Giả lập'],
+    ['09:15:10 08:15:10', '2330', 'BUY', 'Lệnh lớn', '1,500', 'Đang mở', '1,060', '–', '–', '–', 'Chờ đóng vị thế', 'Giả lập'],
   ])
 })
 
@@ -163,28 +163,28 @@ test('table11: hidden notes say what the two kinds of signals, gross and net are
   expect(notes('en')).toEqual([
     [
       'Signal',
-      'Large print: one trade worth at least 1,000,000 TWD. Split order: at least 3 trades within' +
-        ' 10 seconds, on the same side, worth 1,500,000 TWD together.',
+      'Large print: a single executed trade worth at least 1,000,000 TWD. Split order: at least 3 executed' +
+        ' trades on the same side within 10 seconds, worth at least 1,500,000 TWD in total.',
     ],
-    ['Gross', 'Price change only, before costs'],
-    ['Net', 'After commission, tax and slippage'],
+    ['Gross', 'Gross return: price change only, before costs'],
+    ['Net', 'Net return: after commission, tax and slippage'],
   ])
   expect(notes('vi')).toEqual([
     [
       'Tín hiệu',
-      'Lệnh lớn: một lệnh khớp trị giá từ 1,000,000 TWD. Chia nhỏ: ít nhất 3 lệnh khớp trong vòng' +
+      'Lệnh lớn: một lệnh khớp trị giá từ 1,000,000 TWD. Lệnh chia nhỏ: ít nhất 3 lệnh khớp trong vòng' +
         ' 10 giây, cùng chiều, tổng trị giá từ 1,500,000 TWD.',
     ],
-    ['Gross', 'Chỉ tính chênh lệch giá, chưa trừ chi phí'],
-    ['Net', 'Đã trừ phí giao dịch, thuế và trượt giá'],
+    ['Gross', 'Tỷ suất sinh lời gộp: chỉ tính chênh lệch giá, chưa trừ chi phí'],
+    ['Net', 'Tỷ suất sinh lời ròng: đã trừ phí giao dịch, thuế và trượt giá'],
   ])
 })
 
 test('table12: the numbers in the note are the settings that the alerts were raised with', () => {
   const params = { notional_threshold_twd: 2500000, split_window_sec: 7.5, split_min_prints: 4, split_total_twd: 800000 }
   expect(notesOf([alertWith({ params })])[0]![1]).toBe(
-    'Large print: one trade worth at least 2,500,000 TWD. Split order: at least 4 trades within' +
-      ' 7.5 seconds, on the same side, worth 800,000 TWD together.',
+    'Large print: a single executed trade worth at least 2,500,000 TWD. Split order: at least 4 executed' +
+      ' trades on the same side within 7.5 seconds, worth at least 800,000 TWD in total.',
   )
 })
 
@@ -200,6 +200,6 @@ test.each([
   ])
   expect(notesOf(alerts, 'vi')[0]).toEqual([
     'Tín hiệu',
-    'Lệnh lớn: một lệnh giá trị lớn. Chia nhỏ: vài lệnh sát nhau, cùng chiều.',
+    'Lệnh lớn: một lệnh giá trị lớn. Lệnh chia nhỏ: vài lệnh sát nhau, cùng chiều.',
   ])
 })

@@ -133,8 +133,8 @@ function Trade({ alert, t }: { alert: Alert; t: Texts }) {
     <dl className="tiles">
       {price(t.columns.entry, trade.entry_price, trade.entry_time_tst)}
       {price(t.columns.exit, trade.exit_price, trade.exit_time_tst)}
-      {result('Gross', t.gross, trade.gross_return_pct)}
-      {result('Net', t.net, trade.net_return_pct)}
+      {result(t.gross, t.grossNote, trade.gross_return_pct)}
+      {result(t.net, t.netNote, trade.net_return_pct)}
     </dl>
   )
 }

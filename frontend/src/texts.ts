@@ -7,7 +7,8 @@
 // Note.tsx. Only something that went wrong has its reason in sight, and what to do about it.
 //
 // The same in both languages: stock codes, BUY and SELL, VERIFIED and FALLBACK, alert ids and
-// the way numbers are written. Vietnamese keeps the words tick, replay, alert, gross and net.
+// the way numbers are written. Vietnamese keeps the words tick, replay and alert, except in the name of
+// the page, and Gross and Net above their columns.
 
 import { formatCount } from './format.ts'
 import { type Alert, signalRulesOf } from './messages.ts'
@@ -27,7 +28,7 @@ const en = {
   session: 'Session',
 
   status: {
-    IDLE: 'IDLE',
+    IDLE: 'READY',
     RUNNING: 'RUNNING',
     FINISHED: 'FINISHED',
     FAILED: 'FAILED',
@@ -57,12 +58,12 @@ const en = {
     dirty: 'Dirty ticks',
     dirtyNote: 'Skipped: invalid values or outside the session',
     flagged: 'Flagged ticks',
-    flaggedNote: 'Not used: price beyond the daily limit',
+    flaggedNote: 'Not used: price outside the daily price limit',
     suppressed: 'Suppressed alerts',
-    suppressedNote: 'Same signal again too soon (cooldown)',
+    suppressedNote: 'Same signal repeated within the cooldown period',
   },
 
-  changeNote: (price: string) => `Against the previous close, ${price}`,
+  changeNote: (price: string) => `Change from the previous close, ${price}`,
   aggressiveBuy: 'Aggressive buy',
   aggressiveSell: 'Aggressive sell',
   buyNote: 'Shares traded at the ask price or higher',
@@ -78,8 +79,8 @@ const en = {
   firstLook: {
     start: (button: string) => `Press ${button} to run one simulated trading day.`,
     what:
-      'It finds large and split orders, simulates a trade for each buy alert,' +
-      ' and writes a checked report.',
+      'The system finds large and split orders, simulates a trade for each buy alert,' +
+      ' and writes a report with verified numbers.',
   },
   seconds: (count: string) => `${count} s`,
   minutes: (count: string) => `${count} min`,
@@ -109,21 +110,24 @@ const en = {
   simulatedBuy: 'Simulated buy',
   simulatedBuyNote: 'At the ask price of the next tick, which can be above its candle',
   simulatedSell: 'Simulated sell',
-  simulatedSellNote: 'At the bid price after the holding time, or before the session ends',
+  simulatedSellNote: 'At the bid price after the holding period, or before the session ends',
 
   summary: 'Summary',
   profitable: 'Profitable trades',
-  averageNet: 'Average net',
-  averageNote: 'Mean of the sold trades, all count the same, from unrounded numbers',
-  caution: 'Few trades on simulated data: not a measure of the strategy',
+  averageNet: 'Average net return',
+  averageNote: 'Simple average of closed trades, calculated before rounding',
+  caution: 'Small sample of simulated data, not a measure of strategy performance',
   verifiedReports: 'VERIFIED reports',
   verifiedNote: 'All others use the template (FALLBACK)',
-  netByTrade: 'Net by trade',
-  noneSold: 'No sold trades',
+  netByTrade: 'Net return by trade',
+  noneClosed: 'No closed trades',
   alertTime: 'alert time',
-  averageGross: 'Price change (average gross)',
-  costs: 'Costs (net minus gross)',
-  costsNote: 'Commission, tax and slippage, from unrounded numbers',
+  averageGross: 'Average gross return',
+  averageGrossNote: 'Price change only, before costs',
+  costs: 'Average cost drag',
+  costsNote:
+    'Net return minus gross return: the effect of commission, tax and slippage.' +
+    ' Calculated before rounding',
 
   news: 'News',
   newsAbout: 'News about',
@@ -138,25 +142,28 @@ const en = {
     side: 'Side',
     signal: 'Signal',
     shares: 'Shares',
-    trade: 'Trade',
+    trade: 'Position',
     entry: 'Entry',
     exit: 'Exit',
   },
   rules: { LARGE_PRINT: 'Large print', SPLIT_ORDER: 'Split order' },
   signalNote: (one: string, trades: string, seconds: string, together: string) =>
-    `Large print: one trade worth at least ${one} TWD. Split order: at least ${trades} trades` +
-    ` within ${seconds} seconds, on the same side, worth ${together} TWD together.`,
+    `Large print: a single executed trade worth at least ${one} TWD.` +
+    ` Split order: at least ${trades} executed trades on the same side within ${seconds} seconds,` +
+    ` worth at least ${together} TWD in total.`,
   signalNoteWithoutNumbers: 'Large print: one large trade. Split order: several quick trades, same side.',
   trade: {
-    PENDING_ENTRY: 'Waiting to buy',
-    OPEN: 'Holding',
-    CLOSED: 'Sold',
-    NO_ENTRY: 'Not bought',
+    PENDING_ENTRY: 'Waiting for entry',
+    OPEN: 'Open',
+    CLOSED: 'Closed',
+    NO_ENTRY: 'No entry',
   },
   longOnly: 'Long-only simulation',
   noTrade: 'No trade: long-only simulation',
-  gross: 'Price change only, before costs',
-  net: 'After commission, tax and slippage',
+  gross: 'Gross return',
+  grossNote: 'Gross return: price change only, before costs',
+  net: 'Net return',
+  netNote: 'Net return: after commission, tax and slippage',
 
   report: 'Report',
   reportOf: (alert: string) => `Report of ${alert}`,
@@ -218,7 +225,7 @@ export type Texts = typeof en
 const vi: Texts = {
   name: 'Tiếng Việt',
   language: 'Ngôn ngữ',
-  title: 'Replay tín hiệu trong ngày trên thị trường Đài Loan',
+  title: 'Mô phỏng tín hiệu trong ngày trên thị trường Đài Loan',
   notice: 'Nghiên cứu nội bộ · Dữ liệu mô phỏng · Không phải khuyến nghị giao dịch',
 
   connection: {
@@ -234,7 +241,7 @@ const vi: Texts = {
   session: 'Giờ giao dịch',
 
   status: {
-    IDLE: 'Chưa chạy',
+    IDLE: 'Sẵn sàng',
     RUNNING: 'Đang chạy',
     FINISHED: 'Đã xong',
     FAILED: 'Bị lỗi',
@@ -263,18 +270,18 @@ const vi: Texts = {
     cleanNote: 'Dùng để tìm tín hiệu',
     dirty: 'Tick lỗi',
     dirtyNote: 'Đã loại: giá trị không hợp lệ hoặc ngoài giờ giao dịch',
-    flagged: 'Tick gắn cờ',
-    flaggedNote: 'Không dùng: giá vượt biên độ trong ngày',
+    flagged: 'Tick bất thường',
+    flaggedNote: 'Không dùng: giá vượt biên độ dao động trong ngày',
     suppressed: 'Alert bị chặn',
-    suppressedNote: 'Cùng tín hiệu lặp lại quá sớm (cooldown)',
+    suppressedNote: 'Cùng tín hiệu lặp lại trong thời gian chờ (cooldown)',
   },
 
   changeNote: (price) => `So với giá đóng cửa hôm trước, ${price}`,
   aggressiveBuy: 'Mua chủ động',
   aggressiveSell: 'Bán chủ động',
-  buyNote: 'Khối lượng khớp ở giá ask hoặc cao hơn',
-  sellNote: 'Khối lượng khớp ở giá bid hoặc thấp hơn',
-  unknownNote: 'Khối lượng khớp giữa bid và ask, không rõ chiều',
+  buyNote: 'Khối lượng khớp ở giá chào bán (ask) hoặc cao hơn',
+  sellNote: 'Khối lượng khớp ở giá chào mua (bid) hoặc thấp hơn',
+  unknownNote: 'Khối lượng khớp giữa giá chào mua và giá chào bán, không rõ chiều',
 
   all: 'Tất cả',
   newRows: (count) => `${count} mới`,
@@ -285,7 +292,7 @@ const vi: Texts = {
   firstLook: {
     start: (button) => `Bấm “${button}” để chạy thử một ngày giao dịch mô phỏng.`,
     what:
-      'Trang này tìm lệnh lớn và lệnh chia nhỏ, mô phỏng giao dịch cho từng alert mua,' +
+      'Hệ thống tìm lệnh lớn và lệnh chia nhỏ, mô phỏng giao dịch cho từng alert mua,' +
       ' rồi viết báo cáo đã đối chiếu số liệu.',
   },
   seconds: (count) => `${count} giây`,
@@ -314,23 +321,26 @@ const vi: Texts = {
   buyAlert: 'Alert BUY',
   sellAlert: 'Alert SELL',
   simulatedBuy: 'Mua mô phỏng',
-  simulatedBuyNote: 'Theo giá ask của tick kế tiếp, có thể cao hơn cây nến',
+  simulatedBuyNote: 'Theo giá chào bán (ask) của tick kế tiếp, có thể cao hơn cây nến',
   simulatedSell: 'Bán mô phỏng',
-  simulatedSellNote: 'Theo giá bid khi hết giờ giữ lệnh, hoặc trước khi hết phiên',
+  simulatedSellNote: 'Theo giá chào mua (bid) khi hết thời gian giữ lệnh, hoặc trước khi hết phiên',
 
   summary: 'Tổng kết',
   profitable: 'Giao dịch có lãi',
-  averageNet: 'Net trung bình',
-  averageNote: 'Trung bình cộng, mỗi giao dịch như nhau, tính từ số chưa làm tròn',
+  averageNet: 'Tỷ suất sinh lời ròng trung bình',
+  averageNote: 'Trung bình cộng các giao dịch đã đóng, tính trước khi làm tròn',
   caution: 'Ít giao dịch, dữ liệu giả lập: không dùng để đánh giá chiến lược',
   verifiedReports: 'Báo cáo VERIFIED',
   verifiedNote: 'Còn lại là báo cáo theo mẫu (FALLBACK)',
-  netByTrade: 'Net từng giao dịch',
-  noneSold: 'Không có giao dịch đã bán',
+  netByTrade: 'Tỷ suất sinh lời ròng từng giao dịch',
+  noneClosed: 'Không có giao dịch đã đóng',
   alertTime: 'giờ alert',
-  averageGross: 'Biến động giá (gross trung bình)',
-  costs: 'Chi phí (net trừ gross)',
-  costsNote: 'Phí giao dịch, thuế và trượt giá, tính từ số chưa làm tròn',
+  averageGross: 'Tỷ suất sinh lời gộp trung bình',
+  averageGrossNote: 'Chỉ tính chênh lệch giá, chưa trừ chi phí',
+  costs: 'Ảnh hưởng của chi phí (trung bình)',
+  costsNote:
+    'Tỷ suất ròng trừ tỷ suất gộp: phần mất đi vì phí giao dịch, thuế và trượt giá.' +
+    ' Tính trước khi làm tròn',
 
   news: 'Tin tức',
   newsAbout: 'Tin về',
@@ -349,21 +359,23 @@ const vi: Texts = {
     entry: 'Giá vào',
     exit: 'Giá ra',
   },
-  rules: { LARGE_PRINT: 'Lệnh lớn', SPLIT_ORDER: 'Chia nhỏ' },
+  rules: { LARGE_PRINT: 'Lệnh lớn', SPLIT_ORDER: 'Lệnh chia nhỏ' },
   signalNote: (one, trades, seconds, together) =>
-    `Lệnh lớn: một lệnh khớp trị giá từ ${one} TWD. Chia nhỏ: ít nhất ${trades} lệnh khớp` +
+    `Lệnh lớn: một lệnh khớp trị giá từ ${one} TWD. Lệnh chia nhỏ: ít nhất ${trades} lệnh khớp` +
     ` trong vòng ${seconds} giây, cùng chiều, tổng trị giá từ ${together} TWD.`,
-  signalNoteWithoutNumbers: 'Lệnh lớn: một lệnh giá trị lớn. Chia nhỏ: vài lệnh sát nhau, cùng chiều.',
+  signalNoteWithoutNumbers: 'Lệnh lớn: một lệnh giá trị lớn. Lệnh chia nhỏ: vài lệnh sát nhau, cùng chiều.',
   trade: {
-    PENDING_ENTRY: 'Chờ mua',
-    OPEN: 'Đang giữ',
-    CLOSED: 'Đã bán',
-    NO_ENTRY: 'Không mua được',
+    PENDING_ENTRY: 'Chờ vào lệnh',
+    OPEN: 'Đang mở',
+    CLOSED: 'Đã đóng',
+    NO_ENTRY: 'Không vào được lệnh',
   },
   longOnly: 'Chỉ mô phỏng lệnh mua',
   noTrade: 'Không giao dịch: chỉ mô phỏng lệnh mua',
-  gross: 'Chỉ tính chênh lệch giá, chưa trừ chi phí',
-  net: 'Đã trừ phí giao dịch, thuế và trượt giá',
+  gross: 'Tỷ suất sinh lời gộp',
+  grossNote: 'Tỷ suất sinh lời gộp: chỉ tính chênh lệch giá, chưa trừ chi phí',
+  net: 'Tỷ suất sinh lời ròng',
+  netNote: 'Tỷ suất sinh lời ròng: đã trừ phí giao dịch, thuế và trượt giá',
 
   report: 'Báo cáo',
   reportOf: (alert) => `Báo cáo của ${alert}`,

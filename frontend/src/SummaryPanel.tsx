@@ -53,7 +53,7 @@ export function SummaryPanel({ summary, alerts, status, selected, onSelect, hidd
       <NewestFirst ids={sold.map((alert) => alert.alert_id)} list="" reveal={null} t={t}>
         {(from, to) =>
           sold.length === 0 ? (
-            <p className="empty">{t.noneSold}</p>
+            <p className="empty">{t.noneClosed}</p>
           ) : (
             <ol className="bars">
               {sold.map((alert, i) => (
@@ -74,7 +74,9 @@ export function SummaryPanel({ summary, alerts, status, selected, onSelect, hidd
 
       <dl className="sums">
         <div>
-          <dt>{t.averageGross}</dt>
+          <dt>
+            <Note text={t.averageGrossNote}>{t.averageGross}</Note>
+          </dt>
           <dd>{percent(summary?.average_gross_pct) ?? '–'}</dd>
         </div>
         <div>
@@ -89,7 +91,7 @@ export function SummaryPanel({ summary, alerts, status, selected, onSelect, hidd
 }
 
 /**
- * One sold trade. A loss goes from zero to the left and a gain to the right, and the number has
+ * One closed trade. A loss goes from zero to the left and a gain to the right, and the number has
  * its sign. Both have the same color.
  *
  * Drawn again only if something in it has changed: there may be hundreds.

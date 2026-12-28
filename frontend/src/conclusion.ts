@@ -9,17 +9,17 @@ type Group = [count: number, name: string] // how many trades ended like this
 
 const SENTENCES: Record<Language, (counts: Counts, status: Status) => string> = {
   en({ trades, gains, losses, even }, status) {
-    if (trades === 0) return isOver(status) ? 'No simulated trade was sold' : 'No simulated trade sold yet'
-    const [first, ...rest] = groups([gains, 'made money'], [losses, 'lost money'], [even, 'broke even'])
+    if (trades === 0) return isOver(status) ? 'No simulated trade was closed' : 'No closed trades yet'
+    const [first, ...rest] = groups([gains, 'closed at a profit'], [losses, 'closed at a loss'], [even, 'broke even'])
+    const others = listed(rest).replaceAll('closed ', '') // said once: "closed at a profit, 2 at a loss"
     const name = `simulated trade${trades === 1 ? '' : 's'}${status === 'RUNNING' ? ' so far' : ''}`
-    if (rest.length > 0) return `${formatCount(first![0])} of ${formatCount(trades)} ${name} ${first![1]}${listed(rest)}`
+    if (rest.length > 0) return `${formatCount(first![0])} of ${formatCount(trades)} ${name} ${first![1]}${others}`
     const all = trades === 1 ? 'The only' : trades === 2 ? 'Both' : `All ${formatCount(trades)}`
     return `${all} ${name} ${first![1]}`
   },
 
   vi({ trades, gains, losses, even }, status) {
-    const none = 'giao dịch mô phỏng nào được bán'
-    if (trades === 0) return isOver(status) ? `Không có ${none}` : `Chưa có ${none}`
+    if (trades === 0) return isOver(status) ? 'Không có giao dịch mô phỏng nào được đóng' : 'Chưa có giao dịch nào đóng'
     const [first, ...rest] = groups([gains, 'có lãi'], [losses, 'lỗ'], [even, 'hòa vốn'])
     const soFar = status === 'RUNNING' ? ' tới lúc này' : ''
     if (trades === 1) return `Giao dịch mô phỏng duy nhất${soFar} ${losses ? 'bị lỗ' : first![1]}`

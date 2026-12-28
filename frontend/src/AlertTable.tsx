@@ -58,10 +58,10 @@ export function AlertTable(props: Props) {
             {t.columns.exit}
           </th>
           <th scope="col" className="number return">
-            <Note text={t.gross}>Gross</Note>
+            <Note text={t.grossNote}>Gross</Note>
           </th>
           <th scope="col" className="number return">
-            <Note text={t.net}>Net</Note>
+            <Note text={t.netNote}>Net</Note>
           </th>
           <th scope="col">{t.report}</th>
           <th scope="col">Telegram</th>

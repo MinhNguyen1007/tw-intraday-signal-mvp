@@ -166,11 +166,11 @@ test('lang2: there and back again', async () => {
   const english = text()
 
   await choose('VI')
-  expect(text()).toContain('Replay tín hiệu trong ngày trên thị trường Đài Loan')
+  expect(text()).toContain('Mô phỏng tín hiệu trong ngày trên thị trường Đài Loan')
   expect(text()).toContain('Đang chạy')
   expect(pressed()).toEqual(['VI'])
   expect(document.documentElement.lang).toBe('vi')
-  expect(document.title).toBe('Replay tín hiệu trong ngày trên thị trường Đài Loan')
+  expect(document.title).toBe('Mô phỏng tín hiệu trong ngày trên thị trường Đài Loan')
 
   await choose('EN')
   expect(text()).toBe(english)
@@ -426,11 +426,11 @@ test('live1: an alert appears at once and changes in its own row', async () => {
 
   // Trade, entry, exit, gross, net, report, Telegram
   await sendAlert(RAISED)
-  expect(cells(0).slice(5)).toEqual(['Waiting to buy', '–', '–', '–', '–', 'Waiting for exit', 'Mock'])
+  expect(cells(0).slice(5)).toEqual(['Waiting for entry', '–', '–', '–', '–', 'Waiting for exit', 'Mock'])
   await sendAlert(HOLDING)
-  expect(cells(0).slice(5)).toEqual(['Holding', '1,060', '–', '–', '–', 'Waiting for exit', 'Mock'])
+  expect(cells(0).slice(5)).toEqual(['Open', '1,060', '–', '–', '–', 'Waiting for exit', 'Mock'])
   await sendAlert(SOLD)
-  const sold = ['Sold', '1,060', '1,050', '-0.9434%', '-1.5081%']
+  const sold = ['Closed', '1,060', '1,050', '-0.9434%', '-1.5081%']
   expect(cells(0).slice(5)).toEqual([...sold, 'Queued', 'Mock'])
   await sendAlert(WRITING)
   expect(cells(0).slice(5)).toEqual([...sold, 'Writing', 'Mock'])
@@ -545,7 +545,7 @@ test('sources1: every sentence stands with its sources, and cited news can be re
     sources: [...claim.querySelectorAll('.sources button')].map((source) => source.textContent),
   }))
   expect(claims).toEqual([
-    { text: 'The simulated trade bought at 1,060 TWD at 09:15:12 TST.', sources: ['Alert'] },
+    { text: 'The simulated trade entered at 1,060 TWD at 09:15:12 TST.', sources: ['Alert'] },
     { text: 'A desk noted steady early bids.', sources: ['N02'] },
   ])
   expect(find('.source-list').textContent).toContain(FIRST.alert_id) // the full name of "Alert"

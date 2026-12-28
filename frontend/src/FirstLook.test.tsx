@@ -77,7 +77,7 @@ const click = (selector: string) => act(async () => find(selector).click())
 
 const GUIDE = [
   'Press Start replay to run one simulated trading day.',
-  'It finds large and split orders, simulates a trade for each buy alert, and writes a checked report.',
+  'The system finds large and split orders, simulates a trade for each buy alert, and writes a report with verified numbers.',
   '60x: 4.5 min · 300x: 54 s · 600x: 27 s',
 ]
 
@@ -88,7 +88,7 @@ test('first1: before the first replay the place of the chart says what to press,
   await click('button[lang="vi"]')
   expect(lines()).toEqual([
     'Bấm “Chạy replay” để chạy thử một ngày giao dịch mô phỏng.',
-    'Trang này tìm lệnh lớn và lệnh chia nhỏ, mô phỏng giao dịch cho từng alert mua, rồi viết báo cáo đã đối chiếu số liệu.',
+    'Hệ thống tìm lệnh lớn và lệnh chia nhỏ, mô phỏng giao dịch cho từng alert mua, rồi viết báo cáo đã đối chiếu số liệu.',
     '60x: 4.5 phút · 300x: 54 giây · 600x: 27 giây',
   ])
 })
@@ -155,7 +155,7 @@ test('first8: no other part repeats it, they keep their own few words', async ()
   await open()
   expect(page().split(GUIDE[0]!)).toHaveLength(2) // once
   expect(find('.table').textContent).toContain('No alerts yet')
-  expect(find('#summary').textContent).toContain('No simulated trade sold yet')
+  expect(find('#summary').textContent).toContain('No closed trades yet')
   expect(find('#news').textContent).toContain('No news yet')
   expect(find('#report').textContent).toContain('Select an alert')
   for (const part of ['.table', '.side']) expect(find(part).textContent).not.toMatch(/Start replay|simulated trading day/)

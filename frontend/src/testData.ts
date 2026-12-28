@@ -111,7 +111,7 @@ export const SAMPLE_DAY: Alert[] = [
   sample('2330-20261223T132500-LARGE-BUY-2277', '13:25:00', 1000, [1085, 1080, -0.4608, -1.0283]),
 ]
 
-const TRADE = 'The simulated trade bought at 1,060 TWD at 09:15:12 TST.'
+const TRADE = 'The simulated trade entered at 1,060 TWD at 09:15:12 TST.'
 
 /** What GET /alerts/{alert_id}/report answers. */
 export function answerFor(alert_id: string, changes: object = {}, news?: unknown[]) {

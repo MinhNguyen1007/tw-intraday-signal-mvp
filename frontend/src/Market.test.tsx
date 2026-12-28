@@ -167,8 +167,8 @@ test('symbol5: the change says against which price', async () => {
   await open()
   // (1060 - 1050) / 1050 = 0.95%, (185.5 - 185) / 185 = 0.27%
   expect(all('.symbols .change').map(hint)).toEqual([
-    'Against the previous close, 185',
-    'Against the previous close, 1,050',
+    'Change from the previous close, 185',
+    'Change from the previous close, 1,050',
   ])
 })
 
@@ -257,7 +257,7 @@ test('candle6: the legend says at which prices the simulation trades', async () 
   const sign = (label: string) => all('.legend .note').find((each) => each.textContent === label)!
   // An ask price that nobody has paid can lie above the candle, as for 2317 at 09:45.
   expect(hint(sign('Simulated buy'))).toBe('At the ask price of the next tick, which can be above its candle')
-  expect(hint(sign('Simulated sell'))).toBe('At the bid price after the holding time, or before the session ends')
+  expect(hint(sign('Simulated sell'))).toBe('At the bid price after the holding period, or before the session ends')
 })
 
 // --- News -------------------------------------------------------------------

@@ -73,7 +73,7 @@ test('page1: before the server has answered', () => {
 test('page2: before the first replay', () => {
   const page = open({ replay: IDLE })
   expect(page.text).toContain('Connected')
-  expect(page.text).toContain('IDLE')
+  expect(page.text).toContain('READY')
   expect(page.text).toContain('--:--:--')
   expect(page.text).toContain('Clean ticks 0')
   expect(page.text).toContain('Start replay')
@@ -122,7 +122,7 @@ test('page5: every status has its name, and a reason only if something went wron
   const text = (changes: Partial<Replay>) => open({ replay: { ...RUNNING, ...changes } }).text
 
   // "Speed" is what stands next to the status.
-  expect(open({ replay: IDLE }).text).toContain('IDLE Speed')
+  expect(open({ replay: IDLE }).text).toContain('READY Speed')
   expect(text({})).toContain('RUNNING Speed')
   expect(text({ status: 'FINISHED' })).toContain('FINISHED Speed')
   expect(text({ status: 'INTERRUPTED' })).toContain('INTERRUPTED Server stopped during the replay. Start again. Speed')
@@ -223,7 +223,7 @@ test('viet1: the end of the sample day', () => {
   expect(text).toContain('Ngày giao dịch Thứ Tư, 23/12/2026')
   expect(text).toContain('Tick sạch 2,308') // not 2.308: numbers are written one way only
   expect(text).toContain('Tick lỗi 8')
-  expect(text).toContain('Tick gắn cờ 2')
+  expect(text).toContain('Tick bất thường 2')
   expect(text).toContain('Alert bị chặn 1')
   expect(text).toContain('Alert 7')
   expect(text).toContain('Nghiên cứu nội bộ · Dữ liệu mô phỏng · Không phải khuyến nghị giao dịch')
@@ -233,7 +233,7 @@ test('viet2: every status has its name, and a reason only if something went wron
   const text = (changes: Partial<Replay>) =>
     openInVietnamese({ replay: { ...RUNNING, ...changes } }).text
 
-  expect(openInVietnamese({ replay: IDLE }).text).toContain('Chưa chạy Tốc độ')
+  expect(openInVietnamese({ replay: IDLE }).text).toContain('Sẵn sàng Tốc độ')
   expect(text({})).toContain('Đang chạy Tốc độ')
   expect(text({ status: 'FINISHED' })).toContain('Đã xong Tốc độ')
   expect(text({ status: 'INTERRUPTED' })).toContain('Bị gián đoạn Server tắt khi replay đang chạy. Hãy chạy lại. Tốc độ')
