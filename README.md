@@ -1,17 +1,19 @@
-# Taiwan Intraday Signal Replay
+# <img src="assets/logo.svg" width="34" alt="Logo: a candlestick inside a replay arrow"> Taiwan Intraday Signal Replay
 
-This project replays one day of made-up Taiwan stock trades, raises an alert for every large or split
-order, and writes a short research report for each alert, with numbers that Python has checked.
+Replays one simulated Taiwan trading day, detects large and split orders, and writes AI reports with verified numbers.
+
+Every buy alert is followed by a simulated trade, with its return before and after costs. Built with
+Python, FastAPI, LangGraph, SQLite, React and Docker.
 
 ![The dashboard after a full replay: the summary with all five simulated trades, the chart of 2317 and the seven alerts](assets/dashboard.png)
 
-What came out of the sample day. All data is simulated, and nothing here is trading advice:
+Results for the sample day (simulated data, not trading advice):
 
 - **7 alerts:** 5 buy and 2 sell.
 - **All 5 simulated trades closed at a loss:** the average net return is -1.2063% and the average
   gross return -0.6398%. The average cost drag, net return minus gross return, is -0.5664%.
-- **7 of 7 reports are `VERIFIED`** in the run of this picture, where Gemini wrote them. Some
-  other runs [had fewer](#turn-on-ai-and-telegram).
+- **7 of 7 reports are `VERIFIED`** in the run shown above, written by Gemini. This number
+  [varies from run to run](#enable-ai-and-telegram); the alerts and returns do not.
 
 ## Quick start
 
@@ -31,15 +33,15 @@ When the log says `Open the dashboard`, open http://127.0.0.1:8000/.
 
 `start.cmd` (Windows) and `./start.sh` (Linux, Mac) do the same and open the page by themselves.
 
-Without a `.env` file, every report is marked `FALLBACK`, a template that Python fills in, and the
-Telegram column says `Mock`.
+Without a `.env` file, every report is marked `FALLBACK`, a report that Python writes from a
+template, and the Telegram column says `Mock`.
 
-[GUIDE.md](GUIDE.md) has the rest: [the chart](GUIDE.md#use-the-dashboard),
+[GUIDE.md](GUIDE.md) covers the details: [the chart](GUIDE.md#use-the-dashboard),
 [another port](GUIDE.md#another-port), [running without Docker](GUIDE.md#run-without-docker) and
 [the API](GUIDE.md#api).
 
 <details>
-<summary>A report in full</summary>
+<summary>Full sample report</summary>
 
 <img src="assets/report.png" width="560" alt="The VERIFIED report of the alert from 09:15:10: the trade in four figures, sentences with a label for their source, and the sources in full at the end">
 
@@ -47,31 +49,23 @@ Telegram column says `Mock`.
 
 ## How it works
 
-```mermaid
-flowchart LR
-    ticks[data/ticks.csv] --> engine[Signal engine<br>Python only]
-    engine --> alert[Alert as JSON]
-    alert --> bot[Telegram<br>or log file]
-    alert --> page[Dashboard]
-    alert --> report[Report workflow<br>LLM writes, Python checks]
-    news[data/news.json] --> report
-    report --> page
-    engine -- clean ticks --> market[Market so far<br>Python only]
-    news --> market
-    market --> page
-```
+![Diagram: the signal engine turns ticks into alerts. An alert goes to Telegram, the dashboard and the LangGraph workflow, where only the node draft is done by the AI. Its reports are VERIFIED or FALLBACK](assets/workflow.png)
 
 - **Engine** (`app/engine.py`): reads one tick at a time, finds large and split orders and simulates
   the trades.
 - **Market** (`app/market.py`): builds candles and volumes up to the session time.
-- **Summary** (`app/summary.py`): counts alerts, trades and reports, and works out averages.
-- **Report** (`app/report.py`): lets the LLM write a draft from the alert and the news published by
-  then.
-- **Check** (`app/verifier.py`): checks every number and source in the draft; after two wrong drafts,
-  the report is a `FALLBACK`.
-- **Replay** (`app/replay.py`): keeps reports and messages in queues, so a slow LLM holds up nothing.
+- **Summary** (`app/summary.py`): counts alerts, trades and reports, and calculates the averages.
+- **Report** (`app/report.py`): a LangGraph workflow with the nodes `input`, `news_filter`, `draft`,
+  `verify` and `fallback`. It keeps only news published by the time of the alert, and lets the LLM
+  write a draft.
+- **Check** (`app/verifier.py`): compares every number and source in the draft with the alert data. A
+  wrong draft is rewritten once. If that fails too, the report is a `FALLBACK`.
+- **Replay** (`app/replay.py`): keeps reports and messages in queues, so a slow LLM never delays the
+  replay.
 
 ### Example: the returns of one alert
+
+![Chart of 2330: alert at 1,055, entry at 1,060, exit at 1,050 after 15 minutes. Three bars: gross return -0.9434%, cost drag -0.5647%, net return -1.5081%](assets/one-alert.png)
 
 At 09:15:10, 1,500 shares of 2330 are bought at 1,055. That is 1,582,500 TWD, above the threshold
 of 1,000,000, so it is a large print.
@@ -93,7 +87,7 @@ net return   = received / paid - 1
              = 1045.4293 / 1061.4368 - 1                = -1.5081%
 ```
 
-## Turn on AI and Telegram
+## Enable AI and Telegram
 
 Both are optional. Copy `.env.example` to `.env`, fill in these lines and start the server again:
 
@@ -101,12 +95,13 @@ Both are optional. Copy `.env.example` to `.env`, fill in these lines and start 
 - [Ollama](GUIDE.md#ollama): `LLM_PROVIDER=ollama` and `OLLAMA_MODEL`
 - [Telegram](GUIDE.md#telegram): `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`
 
-The links explain every step, and [this table](GUIDE.md#check-that-it-works) the errors.
+The links explain every step. If something fails, see
+[Check that it works](GUIDE.md#check-that-it-works).
 
-| Model                   | `VERIFIED` reports out of 7, one number for each full run                                       |
-| ----------------------- | ----------------------------------------------------------------------------------------------- |
-| `gemini-3.5-flash-lite` | 6, 7, 2, 5, 7, 7, 6, 7, 7 and 7. In the run with 2, five of eight requests failed with HTTP 503 |
-| `granite4:3b`           | 3, 1, 2 and 3                                                                                   |
+| Model                   | `VERIFIED` reports out of 7, one number for each full run                                          |
+| ----------------------- | -------------------------------------------------------------------------------------------------- |
+| `gemini-3.5-flash-lite` | 6, 7, 2, 5, 7, 7, 6, 7, 7, 7 and 7. In the run with 2, five of eight requests failed with HTTP 503 |
+| `granite4:3b`           | 3, 1, 2 and 3                                                                                      |
 
 ## Tests
 
@@ -117,17 +112,17 @@ Do the setup [without Docker](GUIDE.md#run-without-docker) first. On Linux and M
 .venv\Scripts\python -m pytest
 ```
 
-| Group                                                            | File                                                                |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Dirty ticks and ticks outside the session                        | `tests/test_engine.py`, parts A and B                               |
-| Split orders in a sliding window, cooldown                       | `tests/test_engine.py`, parts H and I                               |
-| Entry at the next tick, gross and net return calculated by hand  | `tests/test_engine.py`, parts K and M                               |
-| Blocking news from the future                                    | `tests/test_report.py`, part news; `tests/test_verifier.py`, part W |
-| Catching a changed number in an LLM draft                        | `tests/test_verifier.py`, part P; `tests/test_report.py`, part try  |
+| Group                                                           | File                                             |
+| --------------------------------------------------------------- | ------------------------------------------------ |
+| Dirty tick and out-of-hours filtering                           | `tests/test_engine.py`                           |
+| Sliding-window split-order detection and cooldown deduplication | `tests/test_engine.py`                           |
+| Next-tick execution and gross/net return math                   | `tests/test_engine.py`                           |
+| Future-news look-ahead blocking                                 | `tests/test_report.py`, `tests/test_verifier.py` |
+| Verification gate catching an altered LLM number                | `tests/test_verifier.py`, `tests/test_report.py` |
 
 ## Assumptions and limitations
 
-- One day of made-up data with five trades says nothing about how good the rules are.
+- Five trades on one day of simulated data are too small a sample to judge the strategy.
 - Only `BUY` alerts are simulated. The others get a report, but no trade.
 - Prices more than 10% away from the previous close are flagged and not used.
 - The check compares numbers and sources, not the meaning. The small model `granite4:3b` has cited
@@ -136,11 +131,13 @@ Do the setup [without Docker](GUIDE.md#run-without-docker) first. On Linux and M
   "bought at 2330" is not caught.
 - The number of `VERIFIED` reports changes from run to run.
 - The server does not check who connects, so it is open on 127.0.0.1 only.
-- Not tried: a Mac, a real phone, Firefox, Safari, and Ollama on Linux with Docker.
+- Not tested on a Mac, a real phone, Firefox or Safari, or with Ollama on Linux with Docker.
 
-[All of them in detail](GUIDE.md#assumptions-and-limitations)
+[Full list](GUIDE.md#assumptions-and-limitations)
 
-## Third-party notice
+## License and third-party notice
+
+This repository has no open-source license.
 
 The chart is drawn with [Lightweight Charts](https://github.com/tradingview/lightweight-charts) 5.4.0,
 under the Apache License 2.0. The logo next to its time axis links to TradingView, as the license
