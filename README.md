@@ -6,9 +6,9 @@ research report for each alert. An LLM may write the report, but Python checks i
 sources before it is shown.
 
 The dashboard shows the day as it happens: a chart of the price, who is buying and who is
-selling, the news published so far, every alert with its simulated trade, and the reports. On a
-computer all of it fits into the window, however many rows there are: the lists scroll inside
-their own frames.
+selling, the news published so far, every alert with its simulated trade, the reports, and a
+summary of how the trades ended. On a computer all of it fits into the window, however many rows
+there are: the lists scroll inside their own frames.
 
 All data is made up. Nothing here is trading advice. The dashboard is in English and Vietnamese,
 the reports are in English only.
@@ -35,10 +35,14 @@ docker compose up --build
 1. When the log says `Open the dashboard: http://127.0.0.1:8000/`, hold Ctrl (Mac: Cmd) and click
    that link.
 2. Choose **600x** and press **Start replay**. It takes about half a minute, or 4.5 minutes at 60x.
+   At the end **Summary** opens and says how the simulated trades ended, unless you have clicked an
+   alert, news or a tab in the meantime.
 3. Click an alert to see it on the chart with its net return, and to read its report. The newest
-   alert is on top. **Deselect**, above the chart, gives the alert up again. Click a headline to
-   read the news and to see its moment on the chart. The line above the chart shows the candle of
-   what you clicked last. News from before 09:00 has no candle, so its line has dashes.
+   alert is on top. A bar in **Summary** opens its alert too. The small labels in a report, `Alert`
+   or `N02`, lead to the source of a sentence. **Deselect**, above the chart, gives the alert up
+   again. Click a headline to read the news and to see its moment on the chart. The line above the
+   chart shows the candle of what you clicked last. News from before 09:00 has no candle, so its
+   line has dashes.
 4. Point at a candle for its prices, at a trade for its net return, and at an underlined word for
    its meaning.
 5. Turn the mouse wheel on the chart to zoom, and drag it to see another part of the day. On a
@@ -300,6 +304,8 @@ flowchart LR
 - **Market** (`app/market.py`): builds the candles of five minutes and of one, the volumes and the
   change of the price from the clean ticks up to the session time, and lists the news published by
   then. The dashboard only draws what it gets.
+- **Summary** (`app/summary.py`): counts the alerts, trades and reports so far and works out the
+  averages. The sentence above them is a fixed pattern, not written by an LLM.
 - **Report** (`app/report.py`, LangGraph): keeps only news about the same stock that was
   published by the time of the alert, and lets the LLM write a draft.
 - **Check** (`app/verifier.py`): compares the numbers in every sentence with the alert (±0.01) and
@@ -344,7 +350,9 @@ net      = received / paid - 1
 | `WS /ws/alerts?market=true`     | Also sends what has changed in the market, at most twice a second                             |
 
 `GET /market?minute_candles=true` and `WS /ws/alerts?market=true&minute_candles=true` add the
-candles of one minute to every symbol, as `minute_candles`. Without it, both answer as before.
+candles of one minute to every symbol, as `minute_candles`. `GET /alerts?summary=true` and
+`WS /ws/alerts?summary=true` add a `summary`: the counts and averages of the alerts so far. Without
+these options, all of them answer as before.
 
 ```powershell
 # Windows (PowerShell)
@@ -376,8 +384,8 @@ npm --prefix frontend test
 npm --prefix frontend test
 ```
 
-There are 1,299 Python tests, which take one to two minutes, and 517 tests of the dashboard. The
-five groups that the task asks for, and the same promise for the chart:
+There are 1,316 Python tests, which take one to two minutes, and 596 tests of the dashboard. The
+five groups that the task asks for, and the same promise for the chart and the summary:
 
 | Group                                                            | File                                                                |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------- |
@@ -387,6 +395,7 @@ five groups that the task asks for, and the same promise for the chart:
 | Blocking news from the future                                    | `tests/test_report.py`, part news; `tests/test_verifier.py`, part W |
 | Catching a changed number in an LLM draft                        | `tests/test_verifier.py`, part P; `tests/test_report.py`, part try  |
 | No price, candle or news from the future on the dashboard        | `tests/test_market.py` and `tests/test_minutes.py`, part future     |
+| Averages by hand, and no trade from the future in the summary    | `tests/test_summary.py`, parts avg and future                       |
 
 ## Assumptions and limitations
 
@@ -398,6 +407,10 @@ five groups that the task asks for, and the same promise for the chart:
   is held for less than 15 minutes. A tick at exactly 13:30:00 is valid but is not used to sell.
 - Prices more than 10% away from the previous close are counted as flagged and not used.
 - `data/ticks.csv` must contain one trading day, sorted by time.
+- The averages in the summary give every trade the same weight, whatever its size, and are taken
+  before rounding. So the last digit of the costs, -0.5664%, is not always net minus gross as shown,
+  here -1.2063% and -0.6398%. A trade that is shown as 0.0000% counts as neither won nor lost.
+- One day of made-up data with five trades says nothing about how good the rules are.
 
 **Chart and news**
 
