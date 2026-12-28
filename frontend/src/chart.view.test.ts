@@ -327,6 +327,72 @@ test('tag5: without a tag no price is left out', () => {
   expect(figuresAt([1100, 1095])).toEqual(['1,100', '1,095'])
 })
 
+/** What was asked of the scale of the volume. */
+const volumeScale = () => {
+  const { scaleMargins, tickMarkDensity } = library.scales.find((scale) => scale?.tickMarkDensity)!
+  return { ...scaleMargins!, gap: Math.ceil(12 * tickMarkDensity!) }
+}
+
+/** Where the axis ends if this is the highest volume in sight. */
+const topFor = (most: number) =>
+  library.options[1]!.autoscaleInfoProvider!(() => ({ priceRange: { minValue: 0, maxValue: most } }))!.priceRange!.maxValue
+
+test('volume3: with no candle in sight there is no axis to change', () => {
+  const provider = library.options[1]!.autoscaleInfoProvider!
+  expect(provider(() => null)).toBeNull()
+  expect(provider(() => ({ priceRange: null }))).toEqual({ priceRange: null })
+})
+
+test('volume1: whatever the volumes are, the axis has a figure above 0', () => {
+  // The rule of the library: a figure at every step, and the steps are 1, 2, 2.5, 4 or 5 with
+  // zeros. It takes the smallest one that is `gap` pixels high, and writes only whole figures.
+  const steps = [100, 1_000, 10_000].flatMap((zeros) => [1, 2, 2.5, 4, 5].map((each) => each * zeros))
+  // 42 is the lowest there is, in a window of 600 pixels. Below 37 two figures would touch.
+  for (const height of [38, 42, 49, 52, 60, 69, 90, 132]) {
+    library.heights = [160, height]
+    chart.show(sceneWith(5, 270, []), view(0, 270))
+    const { top, bottom, gap } = volumeScale()
+    const columns = height * (1 - top - bottom)
+    const zero = height * (1 - bottom)
+    expect(zero).toBeCloseTo(height - 17, 6) // the news stands below it
+    for (let most = 1_000; most < 10_000; most *= 1.01) {
+      const highest = topFor(most) // the axis may end above the highest column
+      expect(highest / most).toBeGreaterThanOrEqual(1)
+      expect(highest / most).toBeLessThan(height < 49 ? 2 : 1.05)
+      const step = steps.find((each) => (each * columns) / highest >= gap)!
+      expect(zero - (step * columns) / highest, `${height} ${most}`).toBeGreaterThanOrEqual(6) // half a figure
+    }
+  }
+})
+
+test('volume2: a window that only gets lower or higher moves the axis too', async () => {
+  let resized = () => {}
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(listener: () => void) {
+      resized = listener
+    }
+    observe() {}
+    disconnect() {
+      resized = () => {}
+    }
+  })
+  const place = document.querySelector('div')!
+  chart = createPriceChart(place, { onHover: () => {}, onPick, onZoom: () => {}, onMove: () => {} })
+  chart.show(sceneWith(5, 270, []), view(0, 270))
+  library.scales.length = 0
+  library.heights = [160, 50]
+  resized()
+  await new Promise((done) => requestAnimationFrame(done))
+  expect(50 * volumeScale().bottom).toBeCloseTo(17, 6)
+
+  library.scales.length = 0
+  resized()
+  chart.remove() // before the next picture
+  await new Promise((done) => requestAnimationFrame(done))
+  expect(library.scales).toEqual([])
+  vi.unstubAllGlobals()
+})
+
 test('finger1: another alert or symbol ends what a finger has left on the chart', () => {
   chart.show(sceneWith(5, 270, SAMPLE_DAY), view(0, 270))
   chart.show(sceneWith(5, 270, SAMPLE_DAY), view(0, 90)) // only another part of the same

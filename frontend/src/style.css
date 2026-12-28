@@ -1435,15 +1435,15 @@ code {
     border: 1px solid #efb9b9;
     box-shadow: 0 4px 14px rgb(15 27 41 / 18%);
   }
-  /* A higher window gives to both, and the chart gets the larger part. At least three alerts can
-     be seen on a laptop, and all seven of the sample day on a large screen. */
+  /* A higher window gives to both. On a laptop two alerts can be seen, and the rest of the height
+     goes to the prices. On a large screen it is all seven alerts of the sample day. */
   .results .chart {
     flex: 1;
     min-height: 0;
   }
   .results .table {
     flex: none;
-    height: max(176px, min(55.8vh - 177px, 25vh + 114px));
+    height: max(130px, min(75vh - 345px, 25vh + 114px));
   }
   .plot {
     flex: 1;

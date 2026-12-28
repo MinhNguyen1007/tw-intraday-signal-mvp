@@ -3,6 +3,7 @@
 // TradingView, which its licence asks for.
 
 import {
+  type AutoscaleInfo,
   CandlestickSeries,
   ColorType,
   CrosshairMode,
@@ -59,6 +60,7 @@ export interface PriceChart {
 
 const FONT = "'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', sans-serif"
 const NEWS_LANE = 17 // pixels between the volume and the time axis
+const ABOVE_VOLUME = 0.08 // of the height stays free above the highest column
 const REACH = 12 // so many pixels beside a mark still count as a click on it
 const LABEL_WIDTH = 46 // of a time below the chart, with some air
 const MARK_LANE = 23 // pixels above and below the candles, for the ring of an open alert
@@ -131,6 +133,11 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
           formatter: (shares: number) => (shares < 0 ? '' : formatCount(Math.round(shares))),
           minMove: 1,
         },
+        autoscaleInfoProvider: (original: () => AutoscaleInfo | null) => {
+          const info = original()
+          if (!info?.priceRange) return info
+          return { ...info, priceRange: { minValue: 0, maxValue: topOfVolume(info.priceRange.maxValue) } }
+        },
       },
       1, // the second pane, below the candles
     ),
@@ -144,8 +151,28 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
     1,
   )
   const [pricePane, volumePane] = chart.panes()
-  pricePane!.setStretchFactor(3)
+  pricePane!.setStretchFactor(3.25)
   volumePane!.setStretchFactor(1)
+
+  /** Room for figures above the 0 of the volume, and the least from one of them to the next. */
+  const volumeRoom = () => {
+    const height = volumePane!.getHeight()
+    const room = height - NEWS_LANE - LINE / 2 - 1
+    return { height, room, step: clamp(Math.floor(room / 2), LINE + 1, 20) }
+  }
+  /**
+   * A zero alone says nothing. The library writes a figure at 1, 2, 2.5, 4 or 5 with zeros. In a
+   * low window the first of them could lie too high, and then the columns are made a bit lower.
+   */
+  const topOfVolume = (most: number) => {
+    const { height, room, step } = volumeRoom()
+    const columns = height * (1 - ABOVE_VOLUME) - NEWS_LANE
+    if (columns <= 0 || room < step || most <= 0) return most
+    const least = (most * step) / columns
+    const zeros = 10 ** Math.floor(Math.log10(least))
+    const first = [1, 2, 2.5, 4, 5, 10].map((each) => each * zeros).find((each) => each >= least)!
+    return Math.max(most, (first * columns) / room)
+  }
 
   let scene: Scene | null = null
   let view: View = { from: 0, to: 0 }
@@ -416,15 +443,23 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
     chart.timeScale().setVisibleLogicalRange(range)
     const lane = MARK_LANE / pricePane!.getHeight()
     if (lane < 0.4) price.priceScale().applyOptions({ scaleMargins: { top: lane, bottom: lane } })
-    const height = volumePane!.getHeight()
+    const { height, step } = volumeRoom()
     if (height > NEWS_LANE) {
       buy.priceScale().applyOptions({
-        scaleMargins: { top: 0.08, bottom: NEWS_LANE / height },
-        tickMarkDensity: 1.6, // there is little room, but a zero alone says nothing
+        scaleMargins: { top: ABOVE_VOLUME, bottom: NEWS_LANE / height },
+        tickMarkDensity: step / LINE,
       })
     }
   }
   chart.timeScale().subscribeSizeChange(fit)
+  // It says nothing when the window gets only lower or higher. The library then needs until the
+  // next picture to give each pane its height.
+  let frame = 0
+  const resized = new ResizeObserver(() => {
+    cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(fit)
+  })
+  resized.observe(container)
   const stopListening = listenTo(container, {
     onZoom: (factor, x) => handlers.onZoom(factor, minuteAt(x, view, chart.timeScale().width())),
     onMove: (pixels) => handlers.onMove(-minutesOf(pixels, view, chart.timeScale().width())),
@@ -449,6 +484,8 @@ export function createPriceChart(container: HTMLElement, handlers: ChartHandlers
     },
     remove: () => {
       stopListening()
+      resized.disconnect()
+      cancelAnimationFrame(frame)
       chart.remove()
     },
   }
