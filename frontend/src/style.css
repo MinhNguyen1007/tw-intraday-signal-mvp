@@ -528,7 +528,15 @@ fieldset:disabled input {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
-  min-height: 54px;
+}
+
+/* Before the first price the chart has their place too, so that nothing jumps when they come. */
+.symbols:empty {
+  display: none;
+}
+
+.symbols:empty + .chart {
+  --free: 61px;
 }
 
 .symbols label {
@@ -674,7 +682,7 @@ fieldset:disabled input {
 .no-prices {
   display: grid;
   place-items: center;
-  height: clamp(242px, calc(100vh - 368px), 522px); /* as high as the chart with its texts */
+  height: calc(clamp(238px, 100vh - 372px, 518px) + var(--free, 0px)); /* as high as the chart with its texts */
   color: var(--soft);
 }
 
@@ -1084,7 +1092,7 @@ code {
     height: clamp(260px, calc(100vh - 642px), 560px);
   }
   .no-prices {
-    height: clamp(306px, calc(100vh - 596px), 606px);
+    height: calc(clamp(303px, 100vh - 599px, 603px) + var(--free, 0px));
   }
   /* "Waiting for exit" fits on one line, with 1% from the first and the last column. */
   .alerts col:first-child {
@@ -1180,6 +1188,20 @@ code {
   }
 }
 
+/* Two symbols next to each other no longer have room for one line each. */
+@media (max-width: 760px) {
+  .symbols label {
+    grid-template: 'code change' auto 'last last' auto 'volumes volumes' auto 'balance balance' 4px / auto 1fr;
+    gap: 3px 8px;
+  }
+  .symbols .change {
+    justify-self: end;
+  }
+  .symbols .volumes {
+    grid-area: volumes;
+  }
+}
+
 @media (max-width: 520px) {
   .clocks {
     column-gap: 24px;
@@ -1199,16 +1221,6 @@ code {
     display: grid;
     grid-template-columns: 1fr 1fr;
     width: 100%;
-  }
-  .symbols label {
-    grid-template: 'code change' auto 'last last' auto 'volumes volumes' auto 'balance balance' 4px / auto 1fr;
-    gap: 3px 8px;
-  }
-  .symbols .change {
-    justify-self: end;
-  }
-  .symbols .volumes {
-    grid-area: volumes;
   }
   .plot {
     height: 300px;
