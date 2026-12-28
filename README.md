@@ -103,10 +103,10 @@ Both are optional. Copy `.env.example` to `.env`, fill in these lines and start 
 
 The links explain every step, and [this table](GUIDE.md#check-that-it-works) the errors.
 
-| Model                   | `VERIFIED` reports out of 7, one number for each full run                                    |
-| ----------------------- | -------------------------------------------------------------------------------------------- |
-| `gemini-3.5-flash-lite` | 6, 7, 2, 5, 7, 7, 6, 7 and 7. In the run with 2, five of eight requests failed with HTTP 503 |
-| `granite4:3b`           | 3, 1, 2 and 3                                                                                |
+| Model                   | `VERIFIED` reports out of 7, one number for each full run                                       |
+| ----------------------- | ----------------------------------------------------------------------------------------------- |
+| `gemini-3.5-flash-lite` | 6, 7, 2, 5, 7, 7, 6, 7, 7 and 7. In the run with 2, five of eight requests failed with HTTP 503 |
+| `granite4:3b`           | 3, 1, 2 and 3                                                                                   |
 
 ## Tests
 
