@@ -26,8 +26,8 @@ docker compose up --build
 When the log says `Open the dashboard`, open http://127.0.0.1:8000/.
 
 1. Choose **600x** and press **Start replay**. It takes about half a minute, or 4.5 minutes at 60x.
-   At the end **Summary** opens and says how the simulated trades ended, unless you have clicked an
-   alert, news or a tab in the meantime.
+   **Summary** is open from the beginning and says how the simulated trades have ended so far. The
+   page goes to another tab only if you click one, an alert or a mark on the chart.
 2. Click an alert to see it on the chart with its net return, and to read its report. The newest
    alert is on top. A bar in **Summary** opens its alert too. The small labels in a report, `Alert`
    or `N02`, lead to the source of a sentence. **Deselect**, above the chart, gives the alert up
@@ -387,7 +387,7 @@ npm --prefix frontend test
 npm --prefix frontend test
 ```
 
-There are 1,318 Python tests, which take one to two minutes, and 605 tests of the dashboard. The
+There are 1,318 Python tests, which take one to two minutes, and 637 tests of the dashboard. The
 five groups that the task asks for, and the same promise for the chart and the summary:
 
 | Group                                                            | File                                                                |
