@@ -2,7 +2,7 @@ import { memo } from 'react'
 import { formatClock, formatCount, formatPercent, formatPrice } from './format.ts'
 import type { Alert } from './messages.ts'
 import { Note } from './Note.tsx'
-import { type Texts, explainFailure } from './texts.ts'
+import { type Texts, explainFailure, explainSignals } from './texts.ts'
 
 /** The same in every language. */
 export const SIDES: Record<Alert['side'], string> = {
@@ -44,7 +44,9 @@ export function AlertTable(props: Props) {
           </th>
           <th scope="col">{t.columns.symbol}</th>
           <th scope="col">{t.columns.side}</th>
-          <th scope="col">{t.columns.signal}</th>
+          <th scope="col" className="signal">
+            <Note text={explainSignals(alerts[0], t)}>{t.columns.signal}</Note>
+          </th>
           <th scope="col" className="number">
             {t.columns.shares}
           </th>

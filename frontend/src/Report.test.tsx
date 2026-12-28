@@ -59,6 +59,25 @@ test('head1: what it is about, when, whether it was checked, and that it is no a
   expect(head).toContain('Internal simulated research note, not trading advice.')
 })
 
+test('head2: the kind of the signal explains itself, with the settings of this very alert', async () => {
+  const params = { ...FIRST.params, notional_threshold_twd: 2500000 }
+  const kind = () => find('.subject [aria-description]')
+  await show(alertWith({ params }))
+  expect(kind().textContent).toBe('Large print')
+  expect(kind().getAttribute('aria-description')).toMatch(
+    /^Large print: one trade worth at least 2,500,000 TWD\. Split order: at least 3 trades within 10 seconds,/,
+  )
+  await act(() => root.unmount())
+  await show(SAMPLE_DAY[1]!, reportWith(), 'vi')
+  expect(kind().textContent).toBe('Chia nhỏ')
+  expect(kind().getAttribute('aria-description')).toMatch(/^Lệnh lớn: một lệnh khớp trị giá từ 1,000,000 TWD\. Chia nhỏ: /)
+  await act(() => root.unmount())
+  await show(alertWith({ params: undefined }))
+  expect(kind().getAttribute('aria-description')).toBe(
+    'Large print: one large trade. Split order: several quick trades, same side.',
+  )
+})
+
 test('trade1: the simulated trade in four figures, as Module 1 has sent them', async () => {
   await show(FIRST)
   expect(tiles()).toEqual(['Entry 1,060 09:15:12 TST', 'Exit 1,050 09:30:22 TST', 'Gross -0.9434%', 'Net -1.5081%'])

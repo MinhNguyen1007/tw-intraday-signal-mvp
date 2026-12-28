@@ -61,6 +61,7 @@ test('text5: no problem shows a code or the words of a program', () => {
 // The only texts that may be longer than a label, each with its own limit.
 const LONGER: Record<string, number> = {
   'firstLook.what': 120, // seen once, before the first replay
+  signalNote: 150, // a hidden note that explains two rules with all their numbers
 }
 
 test('text8: a text is a label or a short sentence, not a lesson', () => {

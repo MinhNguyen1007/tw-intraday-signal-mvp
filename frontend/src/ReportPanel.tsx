@@ -5,7 +5,7 @@ import { loadReport } from './loadReport.ts'
 import type { Alert, CitedNews, Report } from './messages.ts'
 import { languageOf } from './NewsStream.tsx'
 import { Note } from './Note.tsx'
-import { type Language, TEXTS, type Texts, explainFailure, explainReason } from './texts.ts'
+import { type Language, TEXTS, type Texts, explainFailure, explainReason, explainSignals } from './texts.ts'
 import { Tile } from './Tile.tsx'
 
 /** What every report says, see LABEL in app/report.py. It is shown even before one is open. */
@@ -52,7 +52,7 @@ export function ReportPanel({ alert, report, onTryAgain, hidden, language }: Pro
             <strong>
               {alert.symbol} {SIDES[alert.side]}
             </strong>{' '}
-            {t.rules[alert.rule_type]}
+            <Note text={explainSignals(alert, t)}>{t.rules[alert.rule_type]}</Note>
             <br />
             <Times time={alert.timestamp_tst} />
           </p>

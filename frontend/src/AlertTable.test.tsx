@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test } from 'vitest'
 import { AlertTable } from './AlertTable.tsx'
 import type { Alert } from './messages.ts'
-import { HOLDING, RAISED, SAMPLE_DAY, alertWith } from './testData.ts'
+import { FIRST, HOLDING, RAISED, SAMPLE_DAY, alertWith } from './testData.ts'
 import { type Language, TEXTS } from './texts.ts'
 
 /** The table as rows of cells. The two times of the first cell are separated by a space. */
@@ -152,18 +152,54 @@ test('table10: the last column says how far the Telegram message is', () => {
   expect(notes[3]).toContain('Check TELEGRAM_BOT_TOKEN')
 })
 
-test('table11: hidden notes say what gross and net are', () => {
-  const notes = (language: Language) =>
-    [...open(SAMPLE_DAY, language).page.querySelectorAll('th [aria-description]')].map((note) => [
-      note.textContent,
-      note.getAttribute('aria-description'),
-    ])
+const notesOf = (alerts: Alert[], language: Language = 'en') =>
+  [...open(alerts, language).page.querySelectorAll('th [aria-description]')].map((note) => [
+    note.textContent,
+    note.getAttribute('aria-description'),
+  ])
+
+test('table11: hidden notes say what the two kinds of signals, gross and net are', () => {
+  const notes = (language: Language) => notesOf(SAMPLE_DAY, language)
   expect(notes('en')).toEqual([
+    [
+      'Signal',
+      'Large print: one trade worth at least 1,000,000 TWD. Split order: at least 3 trades within' +
+        ' 10 seconds, on the same side, worth 1,500,000 TWD together.',
+    ],
     ['Gross', 'Price change only, before costs'],
     ['Net', 'After commission, tax and slippage'],
   ])
   expect(notes('vi')).toEqual([
+    [
+      'Tín hiệu',
+      'Lệnh lớn: một lệnh khớp trị giá từ 1,000,000 TWD. Chia nhỏ: ít nhất 3 lệnh khớp trong vòng' +
+        ' 10 giây, cùng chiều, tổng trị giá từ 1,500,000 TWD.',
+    ],
     ['Gross', 'Chỉ tính chênh lệch giá, chưa trừ chi phí'],
     ['Net', 'Đã trừ phí giao dịch, thuế và trượt giá'],
+  ])
+})
+
+test('table12: the numbers in the note are the settings that the alerts were raised with', () => {
+  const params = { notional_threshold_twd: 2500000, split_window_sec: 7.5, split_min_prints: 4, split_total_twd: 800000 }
+  expect(notesOf([alertWith({ params })])[0]![1]).toBe(
+    'Large print: one trade worth at least 2,500,000 TWD. Split order: at least 4 trades within' +
+      ' 7.5 seconds, on the same side, worth 800,000 TWD together.',
+  )
+})
+
+test.each([
+  ['there is no alert yet', []],
+  ['an alert brings no settings', [alertWith({ params: undefined })]],
+  ['a setting is missing', [alertWith({ params: { notional_threshold_twd: 1000000 } })]],
+  ['a setting is no number', [alertWith({ params: { ...FIRST.params, split_min_prints: '3' } })]],
+])('table13: without the settings the note has no numbers: %s', (_, alerts) => {
+  expect(notesOf(alerts)[0]).toEqual([
+    'Signal',
+    'Large print: one large trade. Split order: several quick trades, same side.',
+  ])
+  expect(notesOf(alerts, 'vi')[0]).toEqual([
+    'Tín hiệu',
+    'Lệnh lớn: một lệnh giá trị lớn. Chia nhỏ: vài lệnh sát nhau, cùng chiều.',
   ])
 })

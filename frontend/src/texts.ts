@@ -9,7 +9,8 @@
 // The same in both languages: stock codes, BUY and SELL, VERIFIED and FALLBACK, alert ids and
 // the way numbers are written. Vietnamese keeps the words tick, replay, alert, gross and net.
 
-import type { Alert } from './messages.ts'
+import { formatCount } from './format.ts'
+import { type Alert, signalRulesOf } from './messages.ts'
 
 const en = {
   name: 'English',
@@ -142,6 +143,10 @@ const en = {
     exit: 'Exit',
   },
   rules: { LARGE_PRINT: 'Large print', SPLIT_ORDER: 'Split order' },
+  signalNote: (one: string, trades: string, seconds: string, together: string) =>
+    `Large print: one trade worth at least ${one} TWD. Split order: at least ${trades} trades` +
+    ` within ${seconds} seconds, on the same side, worth ${together} TWD together.`,
+  signalNoteWithoutNumbers: 'Large print: one large trade. Split order: several quick trades, same side.',
   trade: {
     PENDING_ENTRY: 'Waiting to buy',
     OPEN: 'Holding',
@@ -345,6 +350,10 @@ const vi: Texts = {
     exit: 'Giá ra',
   },
   rules: { LARGE_PRINT: 'Lệnh lớn', SPLIT_ORDER: 'Chia nhỏ' },
+  signalNote: (one, trades, seconds, together) =>
+    `Lệnh lớn: một lệnh khớp trị giá từ ${one} TWD. Chia nhỏ: ít nhất ${trades} lệnh khớp` +
+    ` trong vòng ${seconds} giây, cùng chiều, tổng trị giá từ ${together} TWD.`,
+  signalNoteWithoutNumbers: 'Lệnh lớn: một lệnh giá trị lớn. Chia nhỏ: vài lệnh sát nhau, cùng chiều.',
   trade: {
     PENDING_ENTRY: 'Chờ mua',
     OPEN: 'Đang giữ',
@@ -440,6 +449,18 @@ const REASONS: [RegExp, string][] = [
 export function explainReason(reasons: Record<string, string>, reason: string | null, t: Texts): string {
   const known = Object.entries(reasons).find(([code]) => code === reason)
   return known ? known[1] : t.unknownReason
+}
+
+/** What the two kinds of signals are, with the numbers that this alert was raised with. */
+export function explainSignals(alert: Alert | undefined, t: Texts): string {
+  const rules = alert && signalRulesOf(alert)
+  if (!rules) return t.signalNoteWithoutNumbers
+  return t.signalNote(
+    formatCount(rules.notional_threshold_twd),
+    formatCount(rules.split_min_prints),
+    formatCount(rules.split_window_sec),
+    formatCount(rules.split_total_twd),
+  )
 }
 
 /** Why a message has failed and what to do, or null if it has not. */

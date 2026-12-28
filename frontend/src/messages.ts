@@ -53,7 +53,13 @@ export interface Alert {
   verification_status: Verdict | null // null unless the report is DONE
   delivery_status: (typeof DELIVERIES)[number] // of the message to Telegram
   delivery_error: string | null // null unless the message has FAILED
+  params?: unknown // the settings it was raised with, see signalRulesOf
 }
+
+const SIGNAL_RULES = ['notional_threshold_twd', 'split_min_prints', 'split_window_sec', 'split_total_twd'] as const
+
+/** What makes a signal, from config.json. */
+export type SignalRules = Record<(typeof SIGNAL_RULES)[number], number>
 
 export interface CitedNews {
   id: string
@@ -193,6 +199,12 @@ export function readReport(answer: unknown, alertId: string): Report | null {
   // A title is only a help for the reader. The report is worth showing without it.
   const news = Array.isArray(answer.news) ? answer.news.filter(isCitedNews) : []
   return { verification_status, fallback_reason, label, claims, news }
+}
+
+/** The rules that an alert was raised with, or null if it does not bring all of them. */
+export function signalRulesOf({ params }: Alert): SignalRules | null {
+  const isComplete = isObject(params) && SIGNAL_RULES.every((name) => isAmount(params[name]))
+  return isComplete ? (params as SignalRules) : null
 }
 
 function parse(text: unknown): unknown {

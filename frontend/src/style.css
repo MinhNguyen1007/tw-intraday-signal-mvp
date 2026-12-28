@@ -1834,7 +1834,7 @@ code {
   .alerts tbody {
     display: block;
   }
-  /* Every block names its cells itself. Of the header only the two hidden notes are left. */
+  /* Every block names its cells itself. Of the header only the three hidden notes are left. */
   .alerts thead tr {
     display: flex;
     justify-content: flex-end;
@@ -1842,10 +1842,10 @@ code {
     border-bottom: 1px solid var(--line);
     padding: 4px 16px 8px;
   }
-  .alerts th:not(.return) {
+  .alerts th:not(.signal, .return) {
     display: none;
   }
-  .alerts th.return {
+  .alerts th:is(.signal, .return) {
     position: static;
     border: 0;
     padding: 0;
