@@ -171,10 +171,10 @@ Write its name after `GEMINI_MODEL=` ([all names](https://aistudio.google.com/do
 `ollama pull`, after `OLLAMA_MODEL=` ([all names](https://ollama.com/library)). Only the two models
 below have been measured. Another one may give more `FALLBACK` reports.
 
-| Model                   | `VERIFIED` reports out of 7, one number for each full run                           |
-| ----------------------- | ----------------------------------------------------------------------------------- |
-| `gemini-3.5-flash-lite` | 6, 7, 2, 5, 7 and 7. In the run with 2, five of eight requests failed with HTTP 503 |
-| `granite4:3b`           | 3, 1 and 2                                                                          |
+| Model                   | `VERIFIED` reports out of 7, one number for each full run                              |
+| ----------------------- | -------------------------------------------------------------------------------------- |
+| `gemini-3.5-flash-lite` | 6, 7, 2, 5, 7, 7 and 6. In the run with 2, five of eight requests failed with HTTP 503 |
+| `granite4:3b`           | 3, 1 and 2                                                                             |
 
 #### Switch between the two
 
