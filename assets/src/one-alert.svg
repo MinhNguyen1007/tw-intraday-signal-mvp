@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" width="960" height="470">
+  <!-- Drawn by one_alert.py from data/ticks.csv. Change that file, not this one. -->
+  <style>
+    text { font: 15px 'Segoe UI', system-ui, sans-serif; fill: #15212e; }
+    .title { font-size: 18px; font-weight: 600; }
+    .strong { font-weight: 600; font-size: 16px; }
+    .soft { fill: #55636f; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .grid { stroke: #e9eef2; }
+    .axis { stroke: #b3bdc7; }
+    .holding { fill: #e6effa; }
+    .price { fill: none; stroke: #8a97a4; stroke-width: 1.6; stroke-linejoin: round; }
+    .lead { stroke: #1b5fae; stroke-width: 1.2; }
+    .trade { stroke: #1b5fae; stroke-width: 2.5; }
+    .mark { fill: #1b5fae; stroke: #ffffff; stroke-width: 2; }
+    .mark.entry { fill: #ffffff; stroke: #1b5fae; stroke-width: 3; }
+    .bar { fill: #3d5267; }
+    .bar.cost { fill: #8a97a4; }
+    .why { fill: #f1f4f7; }
+  </style>
+  <rect x=".5" y=".5" width="959" height="469" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+
+  <text class="title" x="24" y="38">Price of 2330 around the alert, in TWD</text>
+  <rect class="holding" x="151.2" y="106" width="375.3" height="258.0"/>
+  <text class="middle" x="338.9" y="128">Holding period: 15 minutes</text>
+  <path class="grid" d="M72 288.0H604"/><text class="soft end" x="62" y="293.0">1,045</text>
+  <path class="grid" d="M72 254.0H604"/><text class="soft end" x="62" y="259.0">1,050</text>
+  <path class="grid" d="M72 220.0H604"/><text class="soft end" x="62" y="225.0">1,055</text>
+  <path class="grid" d="M72 186.0H604"/><text class="soft end" x="62" y="191.0">1,060</text>
+  <path class="grid" d="M72 152.0H604"/><text class="soft end" x="62" y="157.0">1,065</text>
+  <path class="axis" d="M72 364.0H604"/>
+  <path class="axis" d="M146.2 364.0v5"/><text class="soft middle" x="146.2" y="386.0">09:15</text>
+  <path class="axis" d="M270.0 364.0v5"/><text class="soft middle" x="270.0" y="386.0">09:20</text>
+  <path class="axis" d="M393.7 364.0v5"/><text class="soft middle" x="393.7" y="386.0">09:25</text>
+  <path class="axis" d="M517.4 364.0v5"/><text class="soft middle" x="517.4" y="386.0">09:30</text>
+  <text class="soft end" x="62" y="386.0">TST</text>
+  <path class="price" d="M72.4 220.0H78.6V186.0H84.0V254.0H91.4V220.0H95.9V220.0H101.7V186.0H108.3V254.0H113.2V220.0H119.8V220.0H126.0V220.0H131.8V220.0H136.3V220.0H142.5V254.0H150.4V220.0H151.2V220.0H156.5V186.0H157.4V220.0H166.4V220.0H171.4V220.0H178.0V186.0H183.8V220.0H189.5V220.0H194.5V254.0H201.5V288.0H207.3V254.0H213.0V254.0H218.8V254.0H223.8V186.0H230.8V288.0H235.3V288.0H241.5V254.0H247.3V186.0H252.6V220.0H258.8V186.0H264.2V186.0H270.0V220.0H276.1V288.0H281.9V254.0H288.5V220.0H293.5V220.0H300.1V254.0H305.0V254.0H311.2V254.0H317.4V254.0H322.3V254.0H328.1V254.0H334.3V220.0H340.5V288.0H346.7V288.0H352.0V220.0H357.0V254.0H363.2V254.0H369.3V186.0H375.1V254.0H380.9V254.0H386.3V254.0H392.0V254.0H398.2V220.0H404.8V254.0H410.6V186.0H415.5V254.0H421.7V220.0H427.5V220.0H433.7V254.0H439.9V186.0H444.8V186.0H450.2V220.0H455.9V254.0H462.5V220.0H468.3V254.0H474.5V186.0H480.3V288.0H484.8V186.0H491.0V220.0H498.0V186.0H503.8V288.0H509.1V254.0H514.5V220.0H520.7V220.0H526.5V254.0H531.8V220.0H538.4V254.0H543.8V254.0H549.6V186.0H554.9V220.0H560.7V220.0H566.1V186.0H572.2V152.0H578.4V220.0H584.2V254.0H590.0V220.0H595.8V254.0H601.5V220.0"/>
+  <path class="lead" d="M151.2 186.0V72M150.4 220.0V352.0M526.5 254.0V352.0"/>
+  <path class="trade" d="M151.2 186.0L526.5 254.0"/>
+  <path class="mark" d="M150.4 212.0l9 15h-18z"/>
+  <circle class="mark entry" cx="151.2" cy="186.0" r="6"/>
+  <circle class="mark" cx="526.5" cy="254.0" r="7"/>
+  <text x="161.2" y="86"><tspan class="strong">Entry 1,060</tspan><tspan class="soft" dx="8">09:15:12, ask price of the next tick</tspan></text>
+  <text class="strong" x="160.4" y="330.0">Alert 1,055</text>
+  <text class="soft" x="160.4" y="350.0">09:15:10</text>
+  <text class="strong end" x="516.5" y="330.0">Exit 1,050</text>
+  <text class="soft end" x="516.5" y="350.0">09:30:22, first bid price after 15 minutes</text>
+
+  <text class="title" x="656" y="38">Return of the simulated trade</text>
+  <text class="strong" x="656" y="100">Gross return</text><text class="strong end" x="928" y="100">-0.9434%</text>
+  <rect class="bar" x="757.8" y="110" width="170.2" height="18"/>
+  <text class="soft" x="656" y="146">price change only</text>
+  <text class="strong" x="656" y="196">Cost drag</text><text class="strong end" x="928" y="196">-0.5647%</text>
+  <rect class="bar cost" x="656.0" y="206" width="101.8" height="18"/>
+  <text class="soft" x="656" y="242">commission, tax and slippage</text>
+  <text class="strong" x="656" y="292">Net return</text><text class="strong end" x="928" y="292">-1.5081%</text>
+  <rect class="bar" x="656.0" y="302" width="272.0" height="18"/>
+  <text class="soft" x="656" y="338">after costs</text>
+
+  <rect class="why" x="24" y="410" width="912" height="40" rx="6"/>
+  <text class="middle" x="480" y="435">The alert is known only after its own trade, so the earliest entry is the next tick.</text>
+</svg>

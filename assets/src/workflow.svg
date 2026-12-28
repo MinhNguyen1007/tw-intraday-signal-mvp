@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 628" width="960" height="628">
+  <!-- README.md shows assets/workflow.png. After a change here, run assets/src/render.mjs. -->
+  <style>
+    text { font: 15px 'Segoe UI', system-ui, sans-serif; fill: #15212e; }
+    .message { font-size: 22px; font-weight: 600; }
+    .title { font-size: 17px; font-weight: 600; }
+    .name { font: 600 15px Consolas, 'Cascadia Mono', monospace; }
+    .soft { fill: #55636f; }
+    .middle { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .python { fill: #e6effa; stroke: #1b5fae; }
+    .ai { fill: #fdeadf; stroke: #eb6834; stroke-width: 2; }
+    .file { fill: #f1f4f7; stroke: #8a97a4; }
+    .place { fill: #ffffff; stroke: #101d2c; }
+    .frame { fill: #ffffff; stroke: #8a97a4; }
+    .line { fill: none; stroke: #3d5267; stroke-width: 1.8; marker-end: url(#tip); }
+    .badge { fill: #101d2c; }
+    .badge.empty { fill: #ffffff; stroke: #101d2c; }
+    .badge + text { font-size: 14px; font-weight: 600; }
+    .white { fill: #ffffff; }
+  </style>
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#3d5267"/>
+    </marker>
+  </defs>
+  <rect x=".5" y=".5" width="959" height="627" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+
+  <text class="message middle" x="480" y="42">Python calculates and checks every number. The AI only writes the text.</text>
+  <g>
+    <rect class="python" x="318" y="60" width="18" height="14" rx="3"/><text x="343" y="72">Python</text>
+    <rect class="ai" x="423" y="60" width="18" height="14" rx="3"/><text x="448" y="72">AI model</text>
+    <rect class="file" x="540" y="60" width="18" height="14" rx="3"/><text x="565" y="72">Data file</text>
+  </g>
+
+  <!-- From the ticks to an alert -->
+  <rect class="file" x="24" y="136" width="128" height="44" rx="6"/><text class="name middle" x="88" y="163">ticks.csv</text>
+  <rect class="file" x="24" y="212" width="128" height="44" rx="6"/><text class="name middle" x="88" y="239">config.json</text>
+  <path class="line" d="M152 158H200"/>
+  <path class="line" d="M152 234H200"/>
+  <rect class="python" x="200" y="104" width="320" height="184" rx="8"/>
+  <text class="title" x="220" y="136">Signal engine</text>
+  <text x="220" y="170">1. Skips dirty ticks</text>
+  <text x="220" y="200">2. Finds large prints and split orders</text>
+  <text x="220" y="230">3. Simulates a trade for each buy alert</text>
+  <text x="220" y="260">4. Calculates gross and net return</text>
+  <path class="line" d="M520 204H588"/>
+  <rect class="python" x="588" y="172" width="136" height="64" rx="8"/>
+  <text class="title middle" x="656" y="199">Alert (JSON)</text>
+  <text class="middle soft" x="656" y="222">with an alert_id</text>
+
+  <!-- From an alert to a report: the nodes and edges of build_graph() in app/report.py -->
+  <rect class="frame" x="176" y="344" width="616" height="260" rx="10"/>
+  <text class="title" x="272" y="374">LangGraph workflow</text>
+  <rect class="python" x="192" y="416" width="122" height="58" rx="8"/><text class="name middle" x="253" y="440">input</text>
+  <text class="middle soft" x="253" y="461">checks the alert</text>
+  <path class="line" d="M314 445H348"/>
+  <rect class="python" x="348" y="416" width="122" height="58" rx="8"/><text class="name middle" x="409" y="440">news_filter</text>
+  <text class="middle soft" x="409" y="461">no future news</text>
+  <path class="line" d="M470 445H504"/>
+  <rect class="ai" x="504" y="416" width="116" height="58" rx="8"/><text class="name middle" x="562" y="440">draft</text>
+  <text class="middle soft" x="562" y="461">writes the text</text>
+  <path class="line" d="M620 445H654"/>
+  <rect class="python" x="654" y="416" width="122" height="58" rx="8"/><text class="name middle" x="715" y="440">verify</text>
+  <text class="middle soft" x="715" y="461">checks the draft</text>
+  <path class="line" d="M715 416V390H562V416"/>
+  <text class="middle" x="638" y="382">Rewrite once</text>
+
+  <rect class="file" x="24" y="500" width="128" height="44" rx="6"/><text class="name middle" x="88" y="527">news.json</text>
+  <path class="line" d="M152 522H389V474"/>
+
+  <rect class="python" x="540" y="534" width="197" height="54" rx="8"/><text class="name middle" x="638" y="557">fallback</text>
+  <text class="middle soft" x="638" y="577">writes from a template</text>
+  <path class="line" d="M429 474V562H540"/>
+  <text class="end" x="530" y="582">AI not set up</text>
+  <path class="line" d="M562 474V534"/>
+  <text class="end" x="553" y="509">No AI answer</text>
+  <path class="line" d="M715 474V534"/>
+  <text class="end" x="706" y="509">Still wrong</text>
+
+  <!-- Where the alert and the report go -->
+  <rect class="place" x="816" y="104" width="120" height="44" rx="8"/><text class="title middle" x="876" y="132">Telegram</text>
+  <rect class="place" x="816" y="188" width="120" height="416" rx="8"/><text class="title middle" x="876" y="224">Dashboard</text>
+  <text class="middle soft" x="876" y="247">alerts, trades</text>
+  <text class="middle soft" x="876" y="415">reports</text>
+  <path class="line" d="M724 190H770V126H816"/>
+  <path class="line" d="M724 218H816"/>
+  <path class="line" d="M656 236V318H253V416"/>
+  <text class="soft middle" x="455" y="311">once its result is final</text>
+  <path class="line" d="M776 445H826"/>
+  <rect class="badge" x="826" y="431" width="100" height="28" rx="14"/><text class="white middle" x="876" y="450">VERIFIED</text>
+  <path class="line" d="M737 562H826"/>
+  <rect class="badge empty" x="826" y="548" width="100" height="28" rx="14"/><text class="middle" x="876" y="567">FALLBACK</text>
+</svg>
