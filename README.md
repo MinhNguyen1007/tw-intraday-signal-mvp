@@ -5,6 +5,10 @@ Replays one simulated Taiwan trading day, detects large and split orders, and wr
 Every buy alert is followed by a simulated trade, with its return before and after costs. Built with
 Python, FastAPI, LangGraph, SQLite, React and Docker.
 
+**[Watch the demo video](https://youtu.be/n_riFFLji_E)** (4 min 36 s): the dashboard in action, the results, and how each number is checked.
+
+<a href="https://youtu.be/n_riFFLji_E"><img src="assets/demo-video.png" width="640" alt="Demo video: the dashboard during a replay, with a play button"></a>
+
 ![The dashboard after a full replay: the summary with all five simulated trades, the chart of 2317 and the seven alerts](assets/dashboard.png)
 
 Results for the sample day (simulated data, not trading advice):
